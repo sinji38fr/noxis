@@ -15,6 +15,7 @@ import {NvrClient} from './nvr.mjs';
 import {ExportManager} from './jobs.mjs';
 import {captureReplay} from './replay.mjs';
 import {streamLive} from './media.mjs';
+import {startMotion} from './motion.mjs';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 export const exportsManager=new ExportManager();
 let configuredClient,loginPending;
@@ -103,4 +104,4 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
  });
  app.on('close',()=>{clearInterval(timer);for(const c of streams)c.abort();sessions.clear();});return app;
 }
-export async function start(){const server=createApp();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(config.port,config.listen,resolve);});console.log(`Noxis ready on port ${config.port}`);if(config.dataDir&&configured()){const resume=()=>getConfiguredClient().catch(()=>{});resume();const recoveryTimer=setInterval(resume,30000);recoveryTimer.unref();server.on('close',()=>clearInterval(recoveryTimer));}if(process.env.FTP_ENABLED==='true'){const {startFtp}=await import('./ftp.mjs');await startFtp(getConfiguredClient,exportsManager);}return server;}
+export async function start(){const server=createApp();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(config.port,config.listen,resolve);});console.log(`Noxis ready on port ${config.port}`);if(config.dataDir&&configured()){const resume=()=>getConfiguredClient().catch(()=>{});resume();const recoveryTimer=setInterval(resume,30000);recoveryTimer.unref();server.on('close',()=>clearInterval(recoveryTimer));}if(config.motionEnabled&&configured()){const motion=startMotion(getConfiguredClient,{nameProvider:cameras});server.on('close',()=>motion.stop());}if(process.env.FTP_ENABLED==='true'){const {startFtp}=await import('./ftp.mjs');await startFtp(getConfiguredClient,exportsManager);}return server;}

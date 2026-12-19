@@ -8,14 +8,29 @@ export function deploymentUri(baseInput='',publicInput=''){
  return {basePath,publicUrl:publicUrl?publicUrl.origin+basePath+'/':'',publicOrigin:publicUrl?.origin||'',publicHost:publicUrl?.hostname||''};
 }
 const uri=deploymentUri(process.env.BASE_PATH||'',process.env.PUBLIC_URL||'');
+const channels=Math.min(64,Math.max(1,Number(process.env.NBcam||process.env.NVR_CHANNELS||4)));
+function motionChannels(input=''){
+ const list=[...new Set(input.split(',').map(v=>Number(v.trim())).filter(v=>Number.isInteger(v)&&v>=1&&v<=channels))];
+ return list.length?list:null;
+}
+function monitorReportUrl(input=''){
+ const url=new URL(input||'http://monitoring:8080/monitoring/api/v1/report');
+ if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid MONITOR_REPORT_URL');
+ return url.toString();
+}
 export const config={
  dataDir:process.env.NOXIS_DATA_DIR||'',
  monitorToken:process.env.NOXIS_MONITOR_TOKEN||'',
  host:process.env.NVR_HOST||'192.0.2.10',httpPort:Number(process.env.NVR_HTTP_PORT||80),videoPort:Number(process.env.NVR_VIDEO_PORT||10000),
- archiveDays:Math.min(3660,Math.max(1,Number(process.env.ARCHIVE_DAYS||30))),channels:Math.min(64,Math.max(1,Number(process.env.NBcam||process.env.NVR_CHANNELS||4))),
+ archiveDays:Math.min(3660,Math.max(1,Number(process.env.ARCHIVE_DAYS||30))),channels,
  exportConcurrency:Math.min(8,Math.max(1,Math.trunc(Number(process.env.EXPORT_CONCURRENCY)||1))),
  allowedHosts:(process.env.ALLOWED_HOSTS||'127.0.0.1,localhost').split(',').map(s=>s.trim().toLowerCase()),
- apiToken:process.env.NOXIS_API_TOKEN||'',port:Number(process.env.PORT||8787),listen:process.env.LISTEN_HOST||'127.0.0.1',...uri
+ apiToken:process.env.NOXIS_API_TOKEN||'',port:Number(process.env.PORT||8787),listen:process.env.LISTEN_HOST||'127.0.0.1',
+ motionEnabled:process.env.MOTION_ENABLED==='true',
+ monitorReportUrl:monitorReportUrl(process.env.MONITOR_REPORT_URL||''),
+ motionChannels:motionChannels(process.env.MOTION_CHANNELS||''),
+ motionSensitivity:Math.min(100,Math.max(0.1,Number(process.env.MOTION_SENSITIVITY)||1)),
+ motionCooldownS:Math.min(3600,Math.max(5,Number(process.env.MOTION_COOLDOWN_S)||60)),...uri
 };
 export async function credentials(){return {username:process.env.NVR_USERNAME||'',password:process.env.NVR_PASSWORD_FILE?(await readFile(process.env.NVR_PASSWORD_FILE,'utf8')).replace(/[\r\n]+$/,''):(process.env.NVR_PASSWORD||'')};}
 export const configured=()=>!!process.env.NVR_USERNAME&&!!(process.env.NVR_PASSWORD||process.env.NVR_PASSWORD_FILE);

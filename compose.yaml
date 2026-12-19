@@ -32,6 +32,12 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       NOXIS_API_TOKEN: ${NOXIS_API_TOKEN:-}
       TZ: ${TZ:-Europe/Paris}
+      # Détection de changement vers monitoring (désactivée par défaut)
+      MOTION_ENABLED: ${MOTION_ENABLED:-false}
+      MONITOR_REPORT_URL: ${MONITOR_REPORT_URL:-http://monitoring:8080/monitoring/api/v1/report}
+      MOTION_CHANNELS: ${MOTION_CHANNELS:-}
+      MOTION_SENSITIVITY: ${MOTION_SENSITIVITY:-1}
+      MOTION_COOLDOWN_S: ${MOTION_COOLDOWN_S:-60}
     volumes:
       - noxis-data:/data
     read_only: true

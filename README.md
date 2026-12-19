@@ -136,3 +136,27 @@ ARCADIA est responsable des permissions par utilisateur et par caméra ; son nav
 `ALLOWED_HOSTS` accepte des hôtes exacts, un préfixe IPv4 comme `192.168.*` ou `192.168.1.*`, et `*` pour accepter tout hôte valide. Exemple LAN : `localhost,127.0.0.1,noxis,192.168.*`. Ce réglage concerne l’en-tête HTTP Host ; il ne filtre pas les adresses des visiteurs et ne remplace pas l’authentification.
 
 `FTP_PASV_ADDRESS` est l’adresse annoncée au client FTP pour sa connexion de données. Utiliser l’adresse LAN du serveur pour un client situé sur une autre machine. Les ports FTP doivent aussi être publiés sur une interface accessible à ce client ; le Compose par défaut reste lié à localhost.
+
+## Détection de changement (V1)
+
+Noxis peut surveiller le flux secondaire de chaque caméra (2 images/seconde en
+160×90 niveaux de gris) et signaler les mouvements à
+[monitoring](https://github.com/sinji38fr/monitoring) via son API de rapport :
+à la détection, un rapport `warn` avec capture JPEG jointe (alerte Telegram
+côté monitoring), puis un rapport `ok` au retour au calme. Désactivée par
+défaut ; pour l'activer dans Compose :
+
+```yaml
+environment:
+  MOTION_ENABLED: "true"
+  MONITOR_REPORT_URL: http://monitoring:8080/monitoring/api/v1/report
+  MOTION_CHANNELS: "1,2"     # vide = tous les canaux
+  MOTION_SENSITIVITY: "1"    # % de pixels changés déclenchant l'alerte
+  MOTION_COOLDOWN_S: "60"    # anti-spam et délai de retour au calme
+```
+
+Le mouvement doit être confirmé sur deux images consécutives ; une bascule
+globale de l'image (jour/nuit infrarouge) est ignorée. Limites V1 : pleine
+image, pas de zones, pas de reconnaissance d'objets ou de personnes — ce sont
+les versions suivantes. Aucun jeton n'est envoyé : l'API de rapport est pensée
+pour le réseau local.
