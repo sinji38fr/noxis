@@ -2,3 +2,5 @@
 td input[type=checkbox],th input[type=checkbox]{min-height:0;width:16px;height:16px;accent-color:var(--accent)}.section-heading>.toolbar{flex-wrap:wrap}@media(max-width:700px){.section-heading{flex-wrap:wrap}.section-heading>.toolbar{width:100%;flex-direction:row}}
 
 .camera-filter-field{grid-column:1/-1}.camera-filter-field legend{font-size:11px}#camera-filter{display:flex;flex-wrap:wrap;gap:10px}#camera-filter .chip{border:1px solid var(--line);border-radius:6px;padding:9px 12px;margin:0;font-size:12px}#camera-filter input{width:16px;height:16px}.export-actions button:disabled{cursor:default;opacity:.8}
+
+.motion-panel{margin-bottom:20px}.motion-panel .section-heading{margin-bottom:8px}.motion-line{margin:4px 0}.motion-global{font-size:10px;padding:5px 9px}.motion-badge{font-size:9px;padding:4px 6px;border-radius:4px;background:#1d3b3c;color:#83c8be;white-space:nowrap}.motion-scanning{background:#17362e;color:#94e6be}.motion-alert{background:#4a2b1d;color:#f2b183}.motion-reconnecting,.motion-starting{background:#3b341f;color:#e8d28a}.motion-disabled,.motion-stopped{background:#33272b;color:#c99aa6}

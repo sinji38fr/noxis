@@ -21,7 +21,7 @@ test('diff: a moved block reports its share of the image', () => {
   assert.ok(Math.abs(pct - 10) < 0.01, `expected ~10%, got ${pct}`);
 });
 
-function harness({enabled = true, cooldownMs = 40} = {}) {
+function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource} = {}) {
   const reports = [];
   let emit = null;
   const detector = new MotionDetector({
@@ -31,12 +31,12 @@ function harness({enabled = true, cooldownMs = 40} = {}) {
     cooldownMs,
     reportUrl: 'http://monitoring.test/monitoring/api/v1/report',
     clientProvider: async () => ({username: 'u', password: 'p'}),
-    frameSource: (channel, onFrame, signal) => new Promise(resolve => {
+    frameSource: frameSource || ((channel, onFrame, signal) => new Promise(resolve => {
       emit = f => detector.onFrame(channel, f);
       signal.addEventListener('abort', resolve, {once: true});
-    }),
+    })),
     snapshotFn: async () => ({jpeg: Buffer.from([255, 216, 255, 217])}),
-    fetchImpl: async (url, options) => { reports.push({url, options}); return {ok: true, status: 202}; },
+    fetchImpl: fetchImpl || (async (url, options) => { reports.push({url, options}); return {ok: true, status: 202}; }),
     nameProvider: async () => [{channel: 2, name: 'Portail'}],
     logger: {log() {}, warn() {}}
   });
@@ -90,4 +90,76 @@ test('detector: disabled means no stream and no report', async () => {
   await wait(10);
   assert.equal(reports.length, 0);
   await detector.stop();
+});
+
+test('status: disabled detector reports enabled=false and no scan', async () => {
+  const {detector} = harness({enabled: false});
+  detector.start();
+  const status = detector.status();
+  assert.equal(status.enabled, false);
+  assert.equal(status.running, false);
+  assert.equal(status.channels.length, 1);
+  assert.equal(status.channels[0].channel, 2);
+  assert.equal(status.channels[0].state, 'disabled');
+  assert.equal(status.channels[0].scanning, false);
+  assert.equal(status.channels[0].lastFrameAt, null);
+  assert.equal(status.channels[0].lastReport, null);
+  await detector.stop();
+});
+
+test('status: scanning, then alert with last motion and successful report', async () => {
+  const {detector, emit} = harness();
+  detector.start();
+  let status = detector.status();
+  assert.equal(status.enabled, true);
+  assert.equal(status.running, true);
+  assert.ok(status.startedAt);
+  assert.equal(status.channels[0].state, 'starting');
+  await emit(frame(0));
+  status = detector.status();
+  assert.equal(status.channels[0].state, 'scanning');
+  assert.equal(status.channels[0].scanning, true);
+  assert.ok(status.channels[0].lastFrameAt);
+  await emit(withBlock(0, 1000));
+  await emit(withBlock(2000, 1000)); // warn
+  status = detector.status();
+  assert.equal(status.channels[0].state, 'alert');
+  assert.equal(status.channels[0].alerting, true);
+  assert.ok(status.channels[0].lastMotionAt);
+  assert.ok(status.channels[0].lastMotionPct > 1);
+  assert.equal(status.channels[0].lastReport.status, 'warn');
+  assert.equal(status.channels[0].lastReport.ok, true);
+  assert.equal(status.channels[0].lastReport.error, null);
+  assert.equal(status.channels[0].lastReport.photo, true);
+  await detector.stop();
+  assert.equal(detector.status().running, false);
+  assert.equal(detector.status().channels[0].state, 'stopped');
+});
+
+test('status: failed report and stream error are visible', async () => {
+  let calls = 0;
+  const {detector, emit} = harness({
+    fetchImpl: async () => { calls++; throw new Error('fetch failed'); }
+  });
+  detector.start();
+  await emit(frame(0));
+  await emit(withBlock(0, 1000));
+  await emit(withBlock(2000, 1000));
+  assert.equal(calls, 1);
+  const failed = detector.status().channels[0];
+  assert.equal(failed.lastReport.ok, false);
+  assert.equal(failed.lastReport.status, 'warn');
+  assert.match(failed.lastReport.error, /fetch failed/);
+  await detector.stop();
+
+  const broken = harness({
+    frameSource: async () => { throw new Error('NVR injoignable'); }
+  });
+  broken.detector.start();
+  await wait(30);
+  const reconnecting = broken.detector.status().channels[0];
+  assert.equal(reconnecting.state, 'reconnecting');
+  assert.equal(reconnecting.scanning, false);
+  assert.match(reconnecting.lastError, /NVR injoignable/);
+  await broken.detector.stop();
 });

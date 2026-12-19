@@ -15,7 +15,7 @@ import {NvrClient} from './nvr.mjs';
 import {ExportManager} from './jobs.mjs';
 import {captureReplay} from './replay.mjs';
 import {streamLive} from './media.mjs';
-import {startMotion} from './motion.mjs';
+import {MotionDetector} from './motion.mjs';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 export const exportsManager=new ExportManager();
 let configuredClient,loginPending;
@@ -35,7 +35,8 @@ export function validateSearch(q){
  if(q.BeginTime>q.EndTime||![12,25,50,100].includes(q.PageSize)||!Number.isInteger(q.CurrentPage)||q.CurrentPage<1||q.CurrentPage>10000)throw failure('Invalid search range.');
  return {Channel:q.Channel,Type:q.Type,Date:q.Date,BeginTime:q.BeginTime,EndTime:q.EndTime,PageSize:q.PageSize,CurrentPage:q.CurrentPage,Reload:'True'};
 }
-export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,manager=exportsManager,clientProvider=getConfiguredClient}={}){
+export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,manager=exportsManager,clientProvider=getConfiguredClient,motionDetector=null}={}){
+ const motion=motionDetector||new MotionDetector({clientProvider,nameProvider:cameras});
  const publicAddress=publicUrl?new URL(publicUrl):null;
  const sessions=new Map(),streams=new Set();let snapshots=0;
  const timer=setInterval(()=>{for(const [id,s]of sessions)if(s.expires<Date.now()){for(const c of s.streams)c.abort();sessions.delete(id);}},15000);timer.unref();
@@ -66,6 +67,7 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
    const client=apiToken?await clientProvider():session?.client;if(!client)throw failure('Connect to the NVR.',401,'LOGIN_REQUIRED');
    if(req.method==='GET'&&url.pathname==='/api/session')return json(200,{ok:true,configured:configured(),channels:config.channels});
    if(req.method==='GET'&&url.pathname==='/api/cameras')return json(200,{cameras:await cameras()});
+   if(req.method==='GET'&&url.pathname==='/api/motion')return json(200,{...motion.status(),configured:configured()});
    if(req.method==='GET'&&url.pathname==='/api/status')return json(200,{backend:nvrStatus(),exports:{active:manager.active,queued:manager.queue.length,concurrency:manager.concurrent,persistent:!!config.dataDir,storageError:manager.storageError||null}});
    const cameraMatch=url.pathname.match(/^\/api\/cameras\/(\d+)(?:\/(snapshot))?$/);
    if(req.method==='POST'&&cameraMatch){const channel=Number(cameraMatch[1]);if(!Number.isInteger(channel)||channel<1||channel>config.channels)throw failure('Invalid camera.');
@@ -104,4 +106,4 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
  });
  app.on('close',()=>{clearInterval(timer);for(const c of streams)c.abort();sessions.clear();});return app;
 }
-export async function start(){const server=createApp();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(config.port,config.listen,resolve);});console.log(`Noxis ready on port ${config.port}`);if(config.dataDir&&configured()){const resume=()=>getConfiguredClient().catch(()=>{});resume();const recoveryTimer=setInterval(resume,30000);recoveryTimer.unref();server.on('close',()=>clearInterval(recoveryTimer));}if(config.motionEnabled&&configured()){const motion=startMotion(getConfiguredClient,{nameProvider:cameras});server.on('close',()=>motion.stop());}if(process.env.FTP_ENABLED==='true'){const {startFtp}=await import('./ftp.mjs');await startFtp(getConfiguredClient,exportsManager);}return server;}
+export async function start(){const motion=new MotionDetector({clientProvider:getConfiguredClient,nameProvider:cameras});const server=createApp({motionDetector:motion});await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(config.port,config.listen,resolve);});console.log(`Noxis ready on port ${config.port}`);if(config.dataDir&&configured()){const resume=()=>getConfiguredClient().catch(()=>{});resume();const recoveryTimer=setInterval(resume,30000);recoveryTimer.unref();server.on('close',()=>clearInterval(recoveryTimer));}if(config.motionEnabled&&configured()){motion.start();server.on('close',()=>motion.stop());}else if(config.motionEnabled)console.warn('Détection de mouvement activée mais identifiants NVR non configurés : scan non démarré.');if(process.env.FTP_ENABLED==='true'){const {startFtp}=await import('./ftp.mjs');await startFtp(getConfiguredClient,exportsManager);}return server;}

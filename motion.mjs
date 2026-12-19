@@ -102,11 +102,13 @@ export class MotionDetector {
     this.states = new Map();
     this.controller = null;
     this.loops = [];
+    this.startedAt = null;
   }
 
   state(channel) {
     if (!this.states.has(channel)) {
-      this.states.set(channel, {previous: null, streak: 0, alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null});
+      this.states.set(channel, {previous: null, streak: 0, alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
+        scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null});
     }
     return this.states.get(channel);
   }
@@ -115,6 +117,7 @@ export class MotionDetector {
     if (!this.enabled) return false;
     if (this.controller) return true;
     this.controller = new AbortController();
+    this.startedAt = this.now();
     const {signal} = this.controller;
     this.loops = this.channels.map(channel => this.runChannel(channel, signal));
     this.logger.log?.(`Détection de mouvement active sur les canaux ${this.channels.join(', ')}`);
@@ -127,16 +130,26 @@ export class MotionDetector {
     await Promise.allSettled(this.loops);
     this.controller = null;
     this.loops = [];
+    this.startedAt = null;
+    for (const state of this.states.values()) state.scanning = false;
   }
 
   async runChannel(channel, signal) {
     let backoff = 1000;
+    const state = this.state(channel);
     while (!signal.aborted) {
       try {
+        state.scanning = true;
         await this.frameSource(channel, frame => { this.onFrame(channel, frame).catch(() => {}); }, signal);
         backoff = 1000;
+        if (!signal.aborted) state.lastError = 'Flux vidéo terminé, reconnexion…';
       } catch (error) {
-        if (!signal.aborted) this.logger.warn?.(`Mouvement caméra ${channel} : flux interrompu (${error.message}), reconnexion…`);
+        if (!signal.aborted) {
+          state.lastError = String(error.message || error).slice(0, 120);
+          this.logger.warn?.(`Mouvement caméra ${channel} : flux interrompu (${error.message}), reconnexion…`);
+        }
+      } finally {
+        state.scanning = false;
       }
       if (!signal.aborted) {
         await sleep(backoff, signal);
@@ -147,6 +160,8 @@ export class MotionDetector {
 
   async onFrame(channel, frame) {
     const state = this.state(channel);
+    state.lastFrameAt = this.now();
+    state.lastError = null;
     const current = Buffer.from(frame);
     if (!state.previous) { state.previous = current; return; }
     const pct = changedPercent(state.previous, current);
@@ -155,6 +170,7 @@ export class MotionDetector {
     if (pct <= this.sensitivity) { state.streak = 0; return; }
     state.streak++;
     state.lastMotionAt = this.now();
+    state.lastMotionPct = Math.round(pct * 10) / 10;
     if (state.streak < 2) return; // confirmation sur 2 frames consécutives
     if (state.alerting) { this.scheduleOk(channel); return; }
     if (this.now() - state.lastWarnAt < this.cooldownMs) return; // cooldown anti-spam
@@ -176,6 +192,45 @@ export class MotionDetector {
       this.sendOk(channel).catch(() => {});
     }, this.cooldownMs);
     state.okTimer.unref?.();
+  }
+
+  recordReport(channel, status, ok, error, photo) {
+    this.state(channel).lastReport = {at: new Date(this.now()).toISOString(), status, ok, error, photo};
+  }
+
+  // État consultable par l'interface web : mémoire uniquement, aucun secret.
+  status() {
+    const now = this.now();
+    const iso = ts => ts ? new Date(ts).toISOString() : null;
+    return {
+      enabled: this.enabled,
+      running: !!this.controller,
+      startedAt: iso(this.startedAt),
+      sensitivity: this.sensitivity,
+      cooldownS: Math.round(this.cooldownMs / 1000),
+      channels: this.channels.map(channel => {
+        const state = this.state(channel);
+        const frameAgeMs = state.lastFrameAt ? now - state.lastFrameAt : null;
+        let scanState;
+        if (!this.enabled) scanState = 'disabled';
+        else if (!this.controller) scanState = 'stopped';
+        else if (state.alerting) scanState = 'alert';
+        else if (state.scanning && frameAgeMs !== null && frameAgeMs < 10000) scanState = 'scanning';
+        else if (state.scanning && frameAgeMs === null) scanState = 'starting';
+        else scanState = 'reconnecting';
+        return {
+          channel,
+          state: scanState,
+          scanning: state.scanning && frameAgeMs !== null && frameAgeMs < 10000,
+          alerting: state.alerting,
+          lastFrameAt: iso(state.lastFrameAt),
+          lastMotionAt: iso(state.lastMotionAt),
+          lastMotionPct: state.lastMotionPct,
+          lastError: state.lastError,
+          lastReport: state.lastReport
+        };
+      })
+    };
   }
 
   async cameraName(channel) {
@@ -213,8 +268,10 @@ export class MotionDetector {
           body: JSON.stringify(metadata), signal: AbortSignal.timeout(10000)
         });
       }
+      this.recordReport(channel, 'warn', response.ok, response.ok ? null : `HTTP ${response.status}`, !!jpeg);
       if (!response.ok) this.logger.warn?.(`Mouvement caméra ${channel} : rapport refusé (HTTP ${response.status})`);
     } catch (error) {
+      this.recordReport(channel, 'warn', false, String(error.message || error).slice(0, 120), !!jpeg);
       this.logger.warn?.(`Mouvement caméra ${channel} : envoi du rapport impossible (${error.message})`);
     }
   }
@@ -231,8 +288,10 @@ export class MotionDetector {
         }),
         signal: AbortSignal.timeout(10000)
       });
+      this.recordReport(channel, 'ok', response.ok, response.ok ? null : `HTTP ${response.status}`, false);
       if (!response.ok) this.logger.warn?.(`Mouvement caméra ${channel} : rapport ok refusé (HTTP ${response.status})`);
     } catch (error) {
+      this.recordReport(channel, 'ok', false, String(error.message || error).slice(0, 120), false);
       this.logger.warn?.(`Mouvement caméra ${channel} : envoi du rapport ok impossible (${error.message})`);
     }
   }

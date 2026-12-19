@@ -155,6 +155,11 @@ environment:
   MOTION_COOLDOWN_S: "60"    # anti-spam et délai de retour au calme
 ```
 
+L'état de la détection (activée ou non, scan en cours par caméra, dernier
+mouvement, dernier rapport envoyé) est visible sur la page Direct de
+l'interface web et via `GET /api/motion` (authentifié comme le reste de
+l'interface) ; si elle est désactivée, la page le dit explicitement.
+
 Le mouvement doit être confirmé sur deux images consécutives ; une bascule
 globale de l'image (jour/nuit infrarouge) est ignorée. Limites V1 : pleine
 image, pas de zones, pas de reconnaissance d'objets ou de personnes — ce sont
