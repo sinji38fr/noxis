@@ -52,9 +52,25 @@ export function normalizeSnowdropResult(payload) {
   }
   const warnings = (Array.isArray(payload.warnings) ? payload.warnings : [])
     .map(w => clean(w, 300)).filter(Boolean).slice(0, 5);
+  const candidates = (Array.isArray(payload.known_candidates) ? payload.known_candidates : [])
+    .filter(k => k && clean(k.name, 120))
+    .slice(0, 5)
+    .map(k => ({
+      name: clean(k.name, 120),
+      kind: clean(k.kind, 60) || null,
+      confidence: Number.isFinite(Number(k.confidence)) ? Number(k.confidence) : null,
+      recognized: k.recognized === true,
+      uncertain: k.uncertain === true
+    }));
+  const status = clean(payload.known_status, 40);
   return {
     description: clean(payload.description, 1000),
     known,
+    known_status: ['recognized', 'recognized_and_unknown', 'uncertain',
+      'unknown', 'none', 'not_requested'].includes(status) ? status : null,
+    unknown_persons: Number.isFinite(Number(payload.unknown_persons))
+      ? Math.max(0, Math.trunc(Number(payload.unknown_persons))) : 0,
+    known_candidates: candidates,
     tags,
     timings_ms: timings,
     warnings
@@ -104,6 +120,8 @@ export class SnowdropClient {
         at, ok: true,
         error: result.warnings.length ? result.warnings.join(' ; ') : null,
         known: result.known.map(k => k.name),
+        known_status: result.known_status,
+        unknown_persons: result.unknown_persons,
         description: result.description || null
       };
       return result;
@@ -111,7 +129,7 @@ export class SnowdropClient {
       const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
         ? `timeout après ${Math.round(this.timeoutMs / 1000)} s`
         : String(error.message || error).slice(0, 200);
-      this.last = {at, ok: false, error: message, known: [], description: null};
+      this.last = {at, ok: false, error: message, known: [], known_status: null, unknown_persons: 0, description: null};
       this.logger.warn?.(`Snowdrop injoignable ou en erreur (${message}), alerte sans enrichissement`);
       return null;
     }
