@@ -13,6 +13,15 @@ function motionChannels(input=''){
  const list=[...new Set(input.split(',').map(v=>Number(v.trim())).filter(v=>Number.isInteger(v)&&v>=1&&v<=channels))];
  return list.length?list:null;
 }
+function snowdropUrl(input){
+ // Absente = service voisin sur le réseau Docker ; vide ou "off" = désactivé.
+ if(input===undefined)input='http://snowdrop:8790';
+ const raw=String(input).trim();
+ if(!raw||['off','false','no','none'].includes(raw.toLowerCase()))return '';
+ const url=new URL(raw);
+ if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid SNOWDROP_URL');
+ return url.toString().replace(/\/+$/,'');
+}
 function monitorReportUrl(input=''){
  const url=new URL(input||'http://monitoring:8080/monitoring/api/v1/report');
  if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid MONITOR_REPORT_URL');
@@ -36,7 +45,9 @@ export const config={
  motionObjectClasses:(process.env.MOTION_OBJECT_CLASSES||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),
  motionObjectMinConfidence:Math.min(0.95,Math.max(0.05,Number(process.env.MOTION_OBJECT_MIN_CONFIDENCE)||0.5)),
  motionObjectFilter:process.env.MOTION_OBJECT_FILTER==='true',
- motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',...uri
+ motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',
+ snowdropUrl:snowdropUrl(process.env.SNOWDROP_URL),
+ snowdropTimeoutS:Math.min(60,Math.max(1,Number(process.env.SNOWDROP_TIMEOUT_S)||10)),...uri
 };
 export async function credentials(){return {username:process.env.NVR_USERNAME||'',password:process.env.NVR_PASSWORD_FILE?(await readFile(process.env.NVR_PASSWORD_FILE,'utf8')).replace(/[\r\n]+$/,''):(process.env.NVR_PASSWORD||'')};}
 export const configured=()=>!!process.env.NVR_USERNAME&&!!(process.env.NVR_PASSWORD||process.env.NVR_PASSWORD_FILE);
