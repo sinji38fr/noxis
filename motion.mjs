@@ -5,6 +5,7 @@ import {captureReplay} from './replay.mjs';
 import {takeSnapshot} from './snapshot.mjs';
 import {ObjectDetector, parseObjectClasses} from './objects.mjs';
 import {SnowdropClient} from './snowdrop.mjs';
+import {EventStore} from './events.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
 // flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
@@ -216,6 +217,7 @@ export class MotionDetector {
     annotateBoxFn = annotateJpegBox,
     objectDetector,
     snowdrop,
+    eventStore,
     snowdropUrl = config.snowdropUrl,
     snowdropTimeoutMs = config.snowdropTimeoutS * 1000,
     reportUrl = config.monitorReportUrl,
@@ -241,6 +243,8 @@ export class MotionDetector {
       logger
     });
     this.snowdrop = snowdrop || new SnowdropClient({url: snowdropUrl, timeoutMs: snowdropTimeoutMs, fetchImpl, logger});
+    // Derniers événements pour l'enrôlement assisté depuis la page web.
+    this.events = eventStore || new EventStore({logger, now});
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -449,6 +453,7 @@ export class MotionDetector {
     // V2 : analyse d'objets sur l'image de l'événement, avant envoi.
     // Échec du modèle = repli V1, l'alerte part quand même.
     let objectBox = null;
+    let mainObject = null;
     if (jpeg && this.objectDetector.enabled) {
       const analysis = await this.objectDetector.detect(jpeg);
       if (analysis) {
@@ -463,6 +468,7 @@ export class MotionDetector {
         metadata.data.inference_ms = inferenceMs;
         if (wanted.length) {
           const main = wanted[0];
+          mainObject = {class: main.class, label: main.label, confidence: main.confidence};
           const others = wanted.slice(1).map(d => d.label);
           const feminine = ['person','car','motorcycle','truck','bus'].includes(main.class);
           metadata.title = `${main.label[0].toUpperCase()}${main.label.slice(1)} détecté${feminine ? 'e' : ''} — ${name}`;
@@ -480,8 +486,10 @@ export class MotionDetector {
     }
     // Snowdrop : description libre + entités connues, sur l'image non
     // annotée, avant le rapport. Échec ou timeout = alerte inchangée.
+    let snowdropAnalysis = null;
     if (jpeg && this.snowdrop.enabled) {
       const analysis = await this.snowdrop.analyze(jpeg, {now: this.now});
+      snowdropAnalysis = analysis;
       this.state(channel).lastSnowdrop = this.snowdrop.last;
       if (analysis) {
         metadata.data.snowdrop = {
@@ -500,6 +508,19 @@ export class MotionDetector {
         if (analysis.description) parts.push(analysis.description);
         if (parts.length) metadata.message = `${parts.join(' · ')} · ${metadata.message}`;
       }
+    }
+    // Événement conservé pour l'enrôlement assisté : image non annotée,
+    // avant le cadre rouge. Un échec d'enregistrement ne bloque pas l'alerte.
+    if (jpeg) {
+      await this.events.add({
+        channel, camera: name,
+        changedPct: Math.round(pct * 10) / 10,
+        object: mainObject,
+        snowdrop: snowdropAnalysis
+          ? {known: snowdropAnalysis.known, description: snowdropAnalysis.description}
+          : null,
+        jpeg
+      });
     }
     if (jpeg && this.annotate) {
       try {
