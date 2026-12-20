@@ -166,7 +166,7 @@ environment:
   MOTION_OBJECTS_ENABLED: "true"  # V2 : identifier ce qui bouge (CPU, local)
   MOTION_OBJECT_CLASSES: ""       # vide = personne,voiture,vélo,moto,camion,bus,chien,chat
   MOTION_OBJECT_MIN_CONFIDENCE: "0.5"
-  MOTION_OBJECT_FILTER: "false"   # true = pas d'alerte sans objet voulu
+  MOTION_OBJECT_FILTER: "true"    # défaut : pas d'alerte sans objet voulu ; false = alerter quand même
   SNOWDROP_URL: http://snowdrop:8790/snowdrop  # vide ou "off" = désactivé
   SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
@@ -178,9 +178,13 @@ CPU via ONNX Runtime, uniquement sur événement, jamais en continu). Le
 rapport nomme alors l'objet principal et sa confiance (« Personne détectée
 — Portail », confiance 92 %), `data.objects` contient toutes les détections
 (classe, confiance, boîte) et le cadre rouge entoure l'objet détecté plutôt
-que la zone de mouvement. Si aucun objet voulu n'est reconnu, l'alerte part
-quand même avec « Objet non identifié », sauf si `MOTION_OBJECT_FILTER=true`
-(filtrage strict). Si le modèle échoue, repli automatique sur l'alerte
+que la zone de mouvement. Le filtrage strict est **activé par défaut** (`MOTION_OBJECT_FILTER=true`
+ou variable absente) : si aucun objet voulu n'est reconnu, aucune alerte
+n'est envoyée et aucun événement récent n'est créé. Avec
+`MOTION_OBJECT_FILTER=false` explicite, l'alerte part quand même avec
+« Objet non identifié », mais un événement sans zone détectée n'est
+**jamais** proposé dans les événements récents à enrôler : sans boîte
+d'objet, rien ne doit entrer dans l'apprentissage. Si le modèle échoue, repli automatique sur l'alerte
 mouvement V1 : aucune alerte n'est perdue. L'état du modèle (chargé ou non,
 dernier objet, erreur) est visible dans le panneau de la page Direct et
 dans `GET /api/motion`.
@@ -206,9 +210,13 @@ panneau de détection et `GET /api/motion` (`snowdrop`, `lastSnowdrop`).
 
 ### Enrôlement assisté des entités connues
 
-Chaque événement de mouvement est conservé dans la section
-« Événements récents » de la page Direct (20 derniers, image non annotée,
-heure, caméra, objet principal, entité reconnue et description Snowdrop).
+Chaque événement de mouvement **avec une zone d'objet détectée** est
+conservé dans la section « Événements récents » de la page Direct
+(20 derniers, image non annotée, heure, caméra, objet principal, entité
+reconnue et description Snowdrop). Un mouvement sans boîte détectée
+n'y apparaît jamais, même avec `MOTION_OBJECT_FILTER=false` : il peut
+déclencher une alerte, mais il n'est pas proposé à l'apprentissage.
+Les anciens événements sans zone sont aussi écartés au chargement.
 Depuis cette section, tu confirmes qui est sur l'image : choix d'une
 entité existante de Snowdrop, ou nouvelle entité (nom libre + type :
 personne, véhicule, animal, autre), puis « Enrôler cette image ». L'image
