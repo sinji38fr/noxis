@@ -150,7 +150,7 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
      const image=await motion.events.image(event.id);
      if(!image)throw failure('Image introuvable.',404,'NOT_FOUND');
      let entity;
-     try{entity=await motion.snowdrop.enroll(slug,image,{name,kind});}
+     try{entity=await motion.snowdrop.enroll(slug,image,{name,kind,box:event.object?.box||null,label:event.object?.class||''});}
      catch(error){throw failure(String(error.message||error).slice(0,300),502,'SNOWDROP_ERROR');}
      const updated=await motion.events.markEnrolled(event.id,
       {slug:entity.slug,name:entity.name,kind:entity.kind});
