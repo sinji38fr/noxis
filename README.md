@@ -167,7 +167,7 @@ environment:
   MOTION_OBJECT_CLASSES: ""       # vide = personne,voiture,vélo,moto,camion,bus,chien,chat
   MOTION_OBJECT_MIN_CONFIDENCE: "0.5"
   MOTION_OBJECT_FILTER: "false"   # true = pas d'alerte sans objet voulu
-  SNOWDROP_URL: http://snowdrop:8790  # vide ou "off" = désactivé
+  SNOWDROP_URL: http://snowdrop:8790/snowdrop  # vide ou "off" = désactivé
   SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
 
@@ -190,12 +190,15 @@ d'analyse d'images, est joignable, l'image de l'événement (non annotée)
 lui est aussi envoyée avant le rapport : l'alerte nomme alors l'entité
 connue reconnue (« Olivier — Portail ») et inclut sa description libre,
 avec `data.snowdrop` (description, entités, tags, temps d'analyse) dans le
-rapport. Par défaut, noxis cherche Snowdrop à `http://snowdrop:8790`, ce qui ne
-marche que si les deux conteneurs partagent le même réseau Docker. **Si
-Snowdrop tourne sur un autre serveur que noxis — le cas habituel, Snowdrop
-sur le serveur GPU — il faut régler `SNOWDROP_URL` sur l'adresse LAN de ce
-serveur**, par exemple `SNOWDROP_URL=http://192.168.1.50:8790` (adresse
-fixe ou nom DNS local du serveur GPU, port 8790 publié par son compose).
+rapport. `SNOWDROP_URL` est l'URL de base de Snowdrop, préfixe inclus : noxis
+appelle `{SNOWDROP_URL}/analyze`. Par défaut
+`http://snowdrop:8790/snowdrop`, ce qui ne marche que si les deux
+conteneurs partagent le même réseau Docker. **Si Snowdrop tourne sur un
+autre serveur que noxis — le cas habituel, Snowdrop sur le serveur GPU —
+il faut régler `SNOWDROP_URL` sur l'adresse LAN de ce serveur, préfixe
+compris**, par exemple `SNOWDROP_URL=http://192.168.1.50:8790/snowdrop`
+(adresse fixe ou nom DNS local du serveur GPU, port 8790 publié par son
+compose).
 Vide ou `off` désactive l'appel. Snowdrop absent, en erreur ou trop lent
 (`SNOWDROP_TIMEOUT_S`, 10 s par défaut) ne bloque ni ne perd jamais
 l'alerte : le rapport part comme avant, et l'erreur est visible dans le
