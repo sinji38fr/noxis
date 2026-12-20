@@ -468,7 +468,7 @@ export class MotionDetector {
         metadata.data.inference_ms = inferenceMs;
         if (wanted.length) {
           const main = wanted[0];
-          mainObject = {class: main.class, label: main.label, confidence: main.confidence};
+          mainObject = {class: main.class, label: main.label, confidence: main.confidence, box: main.box};
           const others = wanted.slice(1).map(d => d.label);
           const feminine = ['person','car','motorcycle','truck','bus'].includes(main.class);
           metadata.title = `${main.label[0].toUpperCase()}${main.label.slice(1)} détecté${feminine ? 'e' : ''} — ${name}`;
