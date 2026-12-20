@@ -38,6 +38,7 @@ services:
       MOTION_CHANNELS: ${MOTION_CHANNELS:-}
       MOTION_SENSITIVITY: ${MOTION_SENSITIVITY:-1}
       MOTION_COOLDOWN_S: ${MOTION_COOLDOWN_S:-60}
+      MOTION_ANNOTATE: ${MOTION_ANNOTATE:-true}
     volumes:
       - noxis-data:/data
     read_only: true

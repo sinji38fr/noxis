@@ -5,14 +5,21 @@ import {captureReplay} from './replay.mjs';
 import {takeSnapshot} from './snapshot.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
-// flux secondaire, rapport warn/ok vers l'API de monitoring, capture jointe.
-// Pleine image, pas de zones ; aucun jeton (réseau local).
+// flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
+// vient d'un tampon circulaire de JPEG couleur du même flux (640 px de large,
+// 2 images/seconde, quelques secondes en mémoire) : c'est la scène au moment
+// du mouvement, pas une capture prise après coup. La zone qui a bougé y est
+// entourée en rouge. Pleine image, pas de zones ; aucun jeton (réseau local).
 
 export const FRAME_WIDTH = 160;
 export const FRAME_HEIGHT = 90;
 export const FRAME_SIZE = FRAME_WIDTH * FRAME_HEIGHT;
 const PIXEL_THRESHOLD = 25; // écart absolu minimal pour un pixel « changé »
 const GLOBAL_CHANGE_PCT = 40; // au-delà : bascule jour/nuit probable, ignorée
+export const IMAGE_WIDTH = 640; // largeur des JPEG du tampon (hauteur selon le flux)
+const IMAGE_BUFFER_MAX = 8; // images gardées par canal : ~4 s à 2 images/s
+const IMAGE_BUFFER_BYTES = 2 * 1024 * 1024; // borne mémoire par canal
+const IMAGE_MAX_AGE_MS = 3000; // au-delà, l'image tampon n'est plus « au moment »
 
 // Pourcentage de pixels dont l'écart absolu dépasse le seuil.
 export function changedPercent(previous, current, threshold = PIXEL_THRESHOLD) {
@@ -24,18 +31,120 @@ export function changedPercent(previous, current, threshold = PIXEL_THRESHOLD) {
   return (changed / current.length) * 100;
 }
 
+// Boîte englobante des pixels changés, en coordonnées de la frame grise
+// (160x90), ou null si rien n'a changé. Inclut l'ancienne et la nouvelle
+// position de ce qui bouge, ce qui est voulu pour l'annotation.
+export function changedBox(previous, current, threshold = PIXEL_THRESHOLD,
+    width = FRAME_WIDTH, height = FRAME_HEIGHT) {
+  if (!previous || !current || previous.length !== current.length || !current.length) return null;
+  let minX = width, minY = height, maxX = -1, maxY = -1, changed = 0;
+  for (let i = 0; i < current.length; i++) {
+    if (Math.abs(current[i] - previous[i]) <= threshold) continue;
+    changed++;
+    const x = i % width, y = (i / width) | 0;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (!changed) return null;
+  return {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1,
+    pct: (changed / current.length) * 100};
+}
+
+export function unionBox(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return {x, y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+    pct: Math.max(a.pct || 0, b.pct || 0)};
+}
+
+// Met la boîte (coordonnées frame grise) à l'échelle de l'image jointe, avec
+// une marge, bornée à l'image. Retourne null si la zone couvre presque toute
+// l'image : un cadre plein n'apprend rien.
+export function scaleBox(box, imageWidth, imageHeight,
+    frameWidth = FRAME_WIDTH, frameHeight = FRAME_HEIGHT) {
+  if (!box || !imageWidth || !imageHeight) return null;
+  const sx = imageWidth / frameWidth, sy = imageHeight / frameHeight;
+  const margin = Math.max(4, Math.round(imageWidth * 0.01));
+  const x = Math.max(0, Math.floor(box.x * sx) - margin);
+  const y = Math.max(0, Math.floor(box.y * sy) - margin);
+  const right = Math.min(imageWidth, Math.ceil((box.x + box.width) * sx) + margin);
+  const bottom = Math.min(imageHeight, Math.ceil((box.y + box.height) * sy) + margin);
+  const width = right - x, height = bottom - y;
+  if (width <= 0 || height <= 0) return null;
+  if (width >= imageWidth * 0.95 && height >= imageHeight * 0.95) return null;
+  return {x, y, width, height};
+}
+
+// Dimensions d'un JPEG, lues dans le marqueur SOF, sans décodage.
+export function jpegSize(buffer) {
+  if (!buffer || buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= buffer.length) {
+    if (buffer[offset] !== 0xff) return null;
+    const marker = buffer[offset + 1];
+    if (marker === 0xd9 || marker === 0xda) return null;
+    const length = buffer.readUInt16BE(offset + 2);
+    if (length < 2 || offset + 2 + length > buffer.length) return null;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return {height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7)};
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+// Dessine le rectangle rouge sur le JPEG via ffmpeg drawbox (ré-encodage).
+// En cas d'échec, retourne l'image d'origine : l'alerte prime sur l'annotation.
+export function annotateJpeg(jpeg, box, {spawnImpl = spawn, timeoutMs = 5000} = {}) {
+  const size = jpegSize(jpeg);
+  const scaled = size && scaleBox(box, size.width, size.height);
+  if (!scaled) return Promise.resolve(jpeg);
+  const thickness = Math.max(2, Math.round(size.width / 200));
+  return new Promise(resolve => {
+    let child, chunks = [], settled = false;
+    const finish = result => { if (!settled) { settled = true; clearTimeout(timer); resolve(result); } };
+    const timer = setTimeout(() => { child?.kill(); finish(jpeg); }, timeoutMs);
+    timer.unref?.();
+    try {
+      child = spawnImpl(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin',
+        '-i', 'pipe:0', '-frames:v', '1', '-an',
+        '-vf', `drawbox=x=${scaled.x}:y=${scaled.y}:w=${scaled.width}:h=${scaled.height}:color=red:thickness=${thickness}`,
+        '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '4', 'pipe:1'],
+        {windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']});
+    } catch { finish(jpeg); return; }
+    child.on('error', () => finish(jpeg));
+    child.stdin.on('error', () => {});
+    child.stdout.on('data', chunk => {
+      chunks.push(chunk);
+      if (Buffer.concat(chunks).length > 8 * 1024 * 1024) { child.kill(); finish(jpeg); }
+    });
+    child.on('close', code => {
+      const out = Buffer.concat(chunks);
+      finish(code === 0 && jpegSize(out) ? out : jpeg);
+    });
+    child.stdin.end(jpeg);
+  });
+}
+
 const sleep = (ms, signal) => new Promise(resolve => {
   const timer = setTimeout(resolve, ms);
   timer.unref?.();
   signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, {once: true});
 });
 
-// Source par défaut : flux live secondaire du NVR décodé par ffmpeg en frames
-// grises brutes 160x90 à 2 images/seconde.
+// Source par défaut : flux live secondaire du NVR décodé par un seul ffmpeg
+// en deux sorties synchronisées à 2 images/seconde : frames grises brutes
+// 160x90 pour la détection (pipe:1) et JPEG couleur 640 px pour le tampon
+// d'images au moment du mouvement (pipe:3).
 export function nvrGrayFrameSource({clientProvider, reader = captureReplay} = {}) {
-  return async (channel, onGrayFrame, signal) => {
+  return async (channel, onGrayFrame, signal, onJpegFrame) => {
     const client = await clientProvider();
-    let decoder, buffer = Buffer.alloc(0);
+    let decoder, buffer = Buffer.alloc(0), jpegBuffer = Buffer.alloc(0);
     try {
       await reader({
         host: config.host, port: config.videoPort,
@@ -48,9 +157,11 @@ export function nvrGrayFrameSource({clientProvider, reader = captureReplay} = {}
             decoder = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin',
               '-fflags', 'nobuffer', '-flags', 'low_delay', '-probesize', '32768', '-analyzeduration', '0',
               '-f', frame.codec === 'H265' ? 'hevc' : 'h264', '-i', 'pipe:0', '-an',
-              '-vf', `fps=2,scale=${FRAME_WIDTH}:${FRAME_HEIGHT},format=gray`,
-              '-threads', '1', '-f', 'rawvideo', 'pipe:1'],
-              {windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']});
+              '-filter_complex',
+              `[0:v]fps=2,split=2[gray][color];[gray]scale=${FRAME_WIDTH}:${FRAME_HEIGHT},format=gray[grayout];[color]scale='min(${IMAGE_WIDTH},iw)':-2[colorout]`,
+              '-map', '[grayout]', '-threads', '1', '-f', 'rawvideo', 'pipe:1',
+              '-map', '[colorout]', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '5', 'pipe:3'],
+              {windowsHide: true, stdio: ['pipe', 'pipe', 'ignore', 'pipe']});
             decoder.on('error', () => {});
             decoder.stdin.on('error', () => {});
             decoder.stdout.on('data', chunk => {
@@ -58,6 +169,20 @@ export function nvrGrayFrameSource({clientProvider, reader = captureReplay} = {}
               while (buffer.length >= FRAME_SIZE) {
                 onGrayFrame(buffer.subarray(0, FRAME_SIZE));
                 buffer = buffer.subarray(FRAME_SIZE);
+              }
+            });
+            decoder.stdio[3].on('data', chunk => {
+              jpegBuffer = Buffer.concat([jpegBuffer, chunk]);
+              for (;;) {
+                const start = jpegBuffer.indexOf(Buffer.from([255, 216]));
+                if (start < 0) { jpegBuffer = jpegBuffer.subarray(-1); break; }
+                const end = jpegBuffer.indexOf(Buffer.from([255, 217]), start + 2);
+                if (end < 0) {
+                  if (jpegBuffer.length > 4 * 1024 * 1024) jpegBuffer = Buffer.alloc(0);
+                  break;
+                }
+                onJpegFrame?.(jpegBuffer.subarray(start, end + 2));
+                jpegBuffer = jpegBuffer.subarray(end + 2);
               }
             });
           }
@@ -77,6 +202,8 @@ export class MotionDetector {
     channels = config.motionChannels,
     sensitivity = config.motionSensitivity,
     cooldownMs = config.motionCooldownS * 1000,
+    annotate = config.motionAnnotate !== false,
+    annotateFn = annotateJpeg,
     reportUrl = config.monitorReportUrl,
     clientProvider,
     frameSource,
@@ -91,6 +218,8 @@ export class MotionDetector {
     this.channels = channels?.length ? channels : Array.from({length: config.channels}, (_, i) => i + 1);
     this.sensitivity = sensitivity;
     this.cooldownMs = cooldownMs;
+    this.annotate = annotate;
+    this.annotateFn = annotateFn;
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -107,7 +236,7 @@ export class MotionDetector {
 
   state(channel) {
     if (!this.states.has(channel)) {
-      this.states.set(channel, {previous: null, streak: 0, alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
+      this.states.set(channel, {previous: null, streak: 0, pendingBox: null, images: [], alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
         scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null});
     }
     return this.states.get(channel);
@@ -131,7 +260,25 @@ export class MotionDetector {
     this.controller = null;
     this.loops = [];
     this.startedAt = null;
-    for (const state of this.states.values()) state.scanning = false;
+    for (const state of this.states.values()) { state.scanning = false; state.images = []; state.pendingBox = null; }
+  }
+
+  // Tampon circulaire borné des JPEG couleur récents du flux de détection.
+  addImage(channel, jpeg) {
+    if (!jpeg?.length || jpeg.length > IMAGE_BUFFER_BYTES) return;
+    const state = this.state(channel);
+    state.images.push({at: this.now(), jpeg: Buffer.from(jpeg)});
+    let bytes = state.images.reduce((sum, image) => sum + image.jpeg.length, 0);
+    while (state.images.length > IMAGE_BUFFER_MAX || bytes > IMAGE_BUFFER_BYTES) {
+      bytes -= state.images.shift().jpeg.length;
+    }
+  }
+
+  // Image la plus récente du tampon si elle date bien du moment du mouvement.
+  bufferedImage(channel) {
+    const images = this.state(channel).images;
+    const latest = images[images.length - 1];
+    return latest && this.now() - latest.at <= IMAGE_MAX_AGE_MS ? latest.jpeg : null;
   }
 
   async runChannel(channel, signal) {
@@ -140,7 +287,10 @@ export class MotionDetector {
     while (!signal.aborted) {
       try {
         state.scanning = true;
-        await this.frameSource(channel, frame => { this.onFrame(channel, frame).catch(() => {}); }, signal);
+        await this.frameSource(channel,
+          frame => { this.onFrame(channel, frame).catch(() => {}); },
+          signal,
+          jpeg => this.addImage(channel, jpeg));
         backoff = 1000;
         if (!signal.aborted) state.lastError = 'Flux vidéo terminé, reconnexion…';
       } catch (error) {
@@ -150,6 +300,10 @@ export class MotionDetector {
         }
       } finally {
         state.scanning = false;
+        state.images = [];
+        state.previous = null;
+        state.streak = 0;
+        state.pendingBox = null;
       }
       if (!signal.aborted) {
         await sleep(backoff, signal);
@@ -158,17 +312,20 @@ export class MotionDetector {
     }
   }
 
-  async onFrame(channel, frame) {
+  async onFrame(channel, frame, jpeg) {
     const state = this.state(channel);
     state.lastFrameAt = this.now();
     state.lastError = null;
+    if (jpeg) this.addImage(channel, jpeg);
     const current = Buffer.from(frame);
     if (!state.previous) { state.previous = current; return; }
-    const pct = changedPercent(state.previous, current);
+    const box = changedBox(state.previous, current);
+    const pct = box ? box.pct : 0;
     state.previous = current;
-    if (pct > GLOBAL_CHANGE_PCT) { state.streak = 0; return; } // bascule jour/nuit
-    if (pct <= this.sensitivity) { state.streak = 0; return; }
+    if (pct > GLOBAL_CHANGE_PCT) { state.streak = 0; state.pendingBox = null; return; } // bascule jour/nuit
+    if (pct <= this.sensitivity) { state.streak = 0; state.pendingBox = null; return; }
     state.streak++;
+    state.pendingBox = unionBox(state.pendingBox, box);
     state.lastMotionAt = this.now();
     state.lastMotionPct = Math.round(pct * 10) / 10;
     if (state.streak < 2) return; // confirmation sur 2 frames consécutives
@@ -176,8 +333,10 @@ export class MotionDetector {
     if (this.now() - state.lastWarnAt < this.cooldownMs) return; // cooldown anti-spam
     state.alerting = true;
     state.lastWarnAt = this.now();
-    this.scheduleOk(channel);
-    await this.sendWarn(channel, pct);
+    const motionBox = state.pendingBox;
+    state.pendingBox = null;
+    await this.sendWarn(channel, pct, motionBox);
+    this.scheduleOk(channel); // après l'envoi : le ok ne doit jamais précéder le warn
   }
 
   scheduleOk(channel) {
@@ -240,7 +399,7 @@ export class MotionDetector {
     } catch { return `Camera ${channel}`; }
   }
 
-  async sendWarn(channel, pct) {
+  async sendWarn(channel, pct, box = null) {
     const name = await this.cameraName(channel);
     const metadata = {
       server: 'noxis', check: `camera-${channel}`, status: 'warn',
@@ -248,12 +407,19 @@ export class MotionDetector {
       message: `${pct.toFixed(1)} % de l'image a changé`,
       data: {channel, changed_pct: Math.round(pct * 10) / 10}
     };
-    let jpeg = null;
-    try {
-      const client = await this.clientProvider();
-      ({jpeg} = await this.snapshotFn(client, channel));
-    } catch (error) {
-      this.logger.warn?.(`Mouvement caméra ${channel} : capture impossible (${error.message}), rapport sans photo`);
+    // Image du tampon : la scène au moment du mouvement. Capture immédiate
+    // seulement en repli si le tampon est vide ou trop vieux.
+    let jpeg = this.bufferedImage(channel);
+    if (!jpeg) {
+      try {
+        const client = await this.clientProvider();
+        ({jpeg} = await this.snapshotFn(client, channel));
+      } catch (error) {
+        this.logger.warn?.(`Mouvement caméra ${channel} : capture impossible (${error.message}), rapport sans photo`);
+      }
+    }
+    if (jpeg && this.annotate && box) {
+      try { jpeg = await this.annotateFn(jpeg, box); } catch { /* image d'origine conservée */ }
     }
     try {
       let response;

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {changedPercent, MotionDetector, FRAME_SIZE} from '../motion.mjs';
+import {spawnSync} from 'node:child_process';
+import {changedPercent, changedBox, unionBox, scaleBox, jpegSize, annotateJpeg,
+  MotionDetector, FRAME_SIZE, FRAME_WIDTH} from '../motion.mjs';
 
 const frame = (value = 0) => Buffer.alloc(FRAME_SIZE, value);
 const withBlock = (start, size, value = 200) => {
@@ -21,7 +23,7 @@ test('diff: a moved block reports its share of the image', () => {
   assert.ok(Math.abs(pct - 10) < 0.01, `expected ~10%, got ${pct}`);
 });
 
-function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource} = {}) {
+function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource, snapshotFn, annotate, annotateFn} = {}) {
   const reports = [];
   let emit = null;
   const detector = new MotionDetector({
@@ -35,7 +37,8 @@ function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource} = {})
       emit = f => detector.onFrame(channel, f);
       signal.addEventListener('abort', resolve, {once: true});
     })),
-    snapshotFn: async () => ({jpeg: Buffer.from([255, 216, 255, 217])}),
+    snapshotFn: snapshotFn || (async () => ({jpeg: Buffer.from([255, 216, 255, 217])})),
+    annotate, annotateFn,
     fetchImpl: fetchImpl || (async (url, options) => { reports.push({url, options}); return {ok: true, status: 202}; }),
     nameProvider: async () => [{channel: 2, name: 'Portail'}],
     logger: {log() {}, warn() {}}
@@ -162,4 +165,92 @@ test('status: failed report and stream error are visible', async () => {
   assert.equal(reconnecting.scanning, false);
   assert.match(reconnecting.lastError, /NVR injoignable/);
   await broken.detector.stop();
+});
+
+// Bloc rectangulaire dans une frame grise, coordonnées 160x90.
+const withRect = (x, y, w, h, value = 200) => {
+  const f = frame(0);
+  for (let row = y; row < y + h; row++) f.fill(value, row * FRAME_WIDTH + x, row * FRAME_WIDTH + x + w);
+  return f;
+};
+
+test('box: bounding box of changed pixels, union across frames', () => {
+  assert.equal(changedBox(frame(0), frame(0)), null);
+  const box = changedBox(frame(0), withRect(10, 20, 30, 15));
+  assert.deepEqual({x: box.x, y: box.y, width: box.width, height: box.height},
+    {x: 10, y: 20, width: 30, height: 15});
+  assert.ok(Math.abs(box.pct - (30 * 15) / FRAME_SIZE * 100) < 0.01);
+  const moved = changedBox(withRect(10, 20, 30, 15), withRect(50, 20, 30, 15));
+  assert.deepEqual({x: moved.x, width: moved.width}, {x: 10, width: 70}); // ancienne + nouvelle position
+  const union = unionBox(box, changedBox(frame(0), withRect(100, 60, 10, 10)));
+  assert.deepEqual({x: union.x, y: union.y, width: union.width, height: union.height},
+    {x: 10, y: 20, width: 100, height: 50});
+});
+
+test('box: scaled to the sent image with margin, full-frame box skipped', () => {
+  const scaled = scaleBox({x: 40, y: 45, width: 16, height: 9}, 640, 360);
+  assert.deepEqual(scaled, {x: 154, y: 174, width: 76, height: 48}); // x4, marge 6
+  assert.equal(scaleBox({x: 0, y: 0, width: 160, height: 90}, 640, 360), null);
+  assert.equal(scaleBox(null, 640, 360), null);
+  const edge = scaleBox({x: 0, y: 0, width: 10, height: 10}, 640, 360);
+  assert.equal(edge.x, 0);
+  assert.equal(edge.y, 0);
+});
+
+function makeJpeg(width = 640, height = 360) {
+  const result = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin',
+    '-f', 'lavfi', '-i', `color=c=gray:size=${width}x${height}`, '-frames:v', '1',
+    '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], {maxBuffer: 8 * 1024 * 1024});
+  assert.equal(result.status, 0, 'ffmpeg requis pour générer le JPEG de test');
+  return result.stdout;
+}
+
+test('annotate: red box drawn, result stays a valid JPEG of same size', async () => {
+  const jpeg = makeJpeg();
+  assert.deepEqual(jpegSize(jpeg), {width: 640, height: 360});
+  const annotated = await annotateJpeg(jpeg, {x: 40, y: 45, width: 16, height: 9});
+  assert.notDeepEqual(annotated, jpeg);
+  assert.deepEqual(jpegSize(annotated), {width: 640, height: 360});
+  // Boîte pleine image ou JPEG invalide : image d'origine inchangée.
+  assert.equal(await annotateJpeg(jpeg, {x: 0, y: 0, width: 160, height: 90}), jpeg);
+  const invalid = Buffer.from([255, 216, 255, 217]);
+  assert.equal(await annotateJpeg(invalid, {x: 1, y: 1, width: 5, height: 5}), invalid);
+});
+
+test('detector: warn image comes from the buffer at motion time, annotated', async () => {
+  const buffered = makeJpeg();
+  let snapshotCalls = 0;
+  const {detector, reports, emit} = harness({
+    snapshotFn: async () => { snapshotCalls++; return {jpeg: makeJpeg(320, 180)}; }
+  });
+  detector.start();
+  await emit(frame(0));
+  detector.addImage(2, buffered);           // image couleur du flux, au moment du passage
+  await emit(withRect(10, 10, 40, 30));     // streak 1
+  await emit(withRect(60, 10, 40, 30));     // streak 2 -> warn
+  assert.equal(reports.length, 1);
+  assert.equal(snapshotCalls, 0);           // pas de capture après coup
+  const media = Buffer.from(await reports[0].options.body.get('media').arrayBuffer());
+  assert.deepEqual(jpegSize(media), {width: 640, height: 360}); // image du tampon, pas le snapshot 320
+  assert.notDeepEqual(media, buffered);     // zone entourée en rouge
+  await detector.stop();
+  assert.equal(detector.bufferedImage(2), null); // tampon libéré à l'arrêt
+});
+
+test('detector: empty buffer falls back to snapshot, annotate can be off', async () => {
+  const snapshot = makeJpeg(320, 180);
+  let snapshotCalls = 0;
+  const {detector, reports, emit} = harness({
+    annotate: false,
+    snapshotFn: async () => { snapshotCalls++; return {jpeg: snapshot}; }
+  });
+  detector.start();
+  await emit(frame(0));
+  await emit(withRect(10, 10, 40, 30));
+  await emit(withRect(60, 10, 40, 30));
+  assert.equal(reports.length, 1);
+  assert.equal(snapshotCalls, 1);
+  const media = Buffer.from(await reports[0].options.body.get('media').arrayBuffer());
+  assert.deepEqual(media, snapshot); // ni tampon ni annotation : snapshot tel quel
+  await detector.stop();
 });

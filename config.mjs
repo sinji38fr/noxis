@@ -30,7 +30,8 @@ export const config={
  monitorReportUrl:monitorReportUrl(process.env.MONITOR_REPORT_URL||''),
  motionChannels:motionChannels(process.env.MOTION_CHANNELS||''),
  motionSensitivity:Math.min(100,Math.max(0.1,Number(process.env.MOTION_SENSITIVITY)||1)),
- motionCooldownS:Math.min(3600,Math.max(5,Number(process.env.MOTION_COOLDOWN_S)||60)),...uri
+ motionCooldownS:Math.min(3600,Math.max(5,Number(process.env.MOTION_COOLDOWN_S)||60)),
+ motionAnnotate:process.env.MOTION_ANNOTATE!=='false',...uri
 };
 export async function credentials(){return {username:process.env.NVR_USERNAME||'',password:process.env.NVR_PASSWORD_FILE?(await readFile(process.env.NVR_PASSWORD_FILE,'utf8')).replace(/[\r\n]+$/,''):(process.env.NVR_PASSWORD||'')};}
 export const configured=()=>!!process.env.NVR_USERNAME&&!!(process.env.NVR_PASSWORD||process.env.NVR_PASSWORD_FILE);

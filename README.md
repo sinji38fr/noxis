@@ -142,8 +142,13 @@ ARCADIA est responsable des permissions par utilisateur et par caméra ; son nav
 Noxis peut surveiller le flux secondaire de chaque caméra (2 images/seconde en
 160×90 niveaux de gris) et signaler les mouvements à
 [monitoring](https://github.com/sinji38fr/monitoring) via son API de rapport :
-à la détection, un rapport `warn` avec capture JPEG jointe (alerte Telegram
-côté monitoring), puis un rapport `ok` au retour au calme. Désactivée par
+à la détection, un rapport `warn` avec image JPEG jointe (alerte Telegram
+côté monitoring), puis un rapport `ok` au retour au calme. L'image jointe
+vient d'un tampon circulaire en mémoire des images couleur du même flux
+(640 px de large, quelques secondes) : elle montre la scène au moment du
+mouvement, même si quelque chose passe vite, et la zone qui a bougé y est
+entourée en rouge (`MOTION_ANNOTATE=false` pour désactiver le cadre). Si le
+tampon est vide, une capture immédiate prend le relais. Désactivée par
 défaut ; pour l'activer dans Compose :
 
 ```yaml
@@ -153,6 +158,7 @@ environment:
   MOTION_CHANNELS: "1,2"     # vide = tous les canaux
   MOTION_SENSITIVITY: "1"    # % de pixels changés déclenchant l'alerte
   MOTION_COOLDOWN_S: "60"    # anti-spam et délai de retour au calme
+  MOTION_ANNOTATE: "true"    # cadre rouge autour de la zone qui a bougé
 ```
 
 L'état de la détection (activée ou non, scan en cours par caméra, dernier
@@ -161,7 +167,9 @@ l'interface web et via `GET /api/motion` (authentifié comme le reste de
 l'interface) ; si elle est désactivée, la page le dit explicitement.
 
 Le mouvement doit être confirmé sur deux images consécutives ; une bascule
-globale de l'image (jour/nuit infrarouge) est ignorée. Limites V1 : pleine
-image, pas de zones, pas de reconnaissance d'objets ou de personnes — ce sont
-les versions suivantes. Aucun jeton n'est envoyé : l'API de rapport est pensée
-pour le réseau local.
+globale de l'image (jour/nuit infrarouge) est ignorée, et le cadre rouge
+n'est pas dessiné si la zone couvre presque toute l'image. Limites V1 :
+pleine image, pas de zones de détection, image jointe en 640 px de large
+(résolution du tampon, pas celle du flux principal), pas de reconnaissance
+d'objets ou de personnes — ce sont les versions suivantes. Aucun jeton n'est
+envoyé : l'API de rapport est pensée pour le réseau local.
