@@ -15,7 +15,7 @@ function motionChannels(input=''){
 }
 function snowdropUrl(input){
  // Absente = service voisin sur le réseau Docker ; vide ou "off" = désactivé.
- if(input===undefined)input='http://snowdrop:8790';
+ if(input===undefined)input='http://snowdrop:8790/snowdrop';
  const raw=String(input).trim();
  if(!raw||['off','false','no','none'].includes(raw.toLowerCase()))return '';
  const url=new URL(raw);
