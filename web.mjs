@@ -16,6 +16,7 @@ import {ExportManager} from './jobs.mjs';
 import {captureReplay} from './replay.mjs';
 import {streamLive} from './media.mjs';
 import {MotionDetector} from './motion.mjs';
+import {ENTITY_KINDS,slugifyEntityName,validEntitySlug} from './snowdrop.mjs';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 export const exportsManager=new ExportManager();
 let configuredClient,loginPending;
@@ -68,6 +69,60 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
    if(req.method==='GET'&&url.pathname==='/api/session')return json(200,{ok:true,configured:configured(),channels:config.channels});
    if(req.method==='GET'&&url.pathname==='/api/cameras')return json(200,{cameras:await cameras()});
    if(req.method==='GET'&&url.pathname==='/api/motion')return json(200,{...motion.status(),configured:configured()});
+   // Événements récents + enrôlement assisté des entités connues de
+   // Snowdrop, après confirmation humaine dans la page. Même accès que le
+   // reste de l'interface (session ou jeton API), aucun nouveau jeton.
+   if(req.method==='GET'&&url.pathname==='/api/motion/events'){
+    const events=await motion.events.list();
+    let entities=[],entitiesError=null;
+    if(motion.snowdrop.enabled){
+     try{entities=await motion.snowdrop.listKnown();}
+     catch(error){entitiesError=String(error.message||error).slice(0,200);}
+    }
+    return json(200,{snowdropEnabled:motion.snowdrop.enabled,events,entities,entitiesError});
+   }
+   const eventMatch=url.pathname.match(/^\/api\/motion\/events\/([a-f0-9]{16})(?:\/(image|enroll|ignore))?$/);
+   if(eventMatch){
+    const event=await motion.events.get(eventMatch[1]);
+    if(!event)throw failure('Événement introuvable.',404,'NOT_FOUND');
+    if(req.method==='GET'&&eventMatch[2]==='image'){
+     const image=await motion.events.image(event.id);
+     if(!image)throw failure('Image introuvable.',404,'NOT_FOUND');
+     res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':image.length});
+     return res.end(image);
+    }
+    if(req.method==='POST'&&eventMatch[2]==='ignore'){
+     await motion.events.ignore(event.id);
+     return json(200,{ok:true});
+    }
+    if(req.method==='POST'&&eventMatch[2]==='enroll'){
+     if(event.enrolled)throw failure('Événement déjà enrôlé.',409,'ALREADY_ENROLLED');
+     if(!motion.snowdrop.enabled)throw failure('Snowdrop non configurée (SNOWDROP_URL vide ou off).',503,'SNOWDROP_OFF');
+     // Entité existante : slug explicite. Nouvelle entité : nom libre
+     // slugifié + type, validés des deux côtés.
+     let slug='',name='',kind='';
+     if(typeof body.slug==='string'&&body.slug){
+      if(!validEntitySlug(body.slug))throw failure('Nom d’entité invalide.');
+      slug=body.slug;
+     }else{
+      name=typeof body.name==='string'?body.name.trim().slice(0,120):'';
+      kind=typeof body.kind==='string'?body.kind.trim():'';
+      if(!name)throw failure('Donne un nom à la nouvelle entité.');
+      if(!ENTITY_KINDS.includes(kind))throw failure('Type d’entité invalide.');
+      slug=slugifyEntityName(name);
+      if(!slug)throw failure('Nom d’entité invalide.');
+     }
+     const image=await motion.events.image(event.id);
+     if(!image)throw failure('Image introuvable.',404,'NOT_FOUND');
+     let entity;
+     try{entity=await motion.snowdrop.enroll(slug,image,{name,kind});}
+     catch(error){throw failure(String(error.message||error).slice(0,300),502,'SNOWDROP_ERROR');}
+     const updated=await motion.events.markEnrolled(event.id,
+      {slug:entity.slug,name:entity.name,kind:entity.kind});
+     return json(200,{ok:true,entity,event:updated});
+    }
+    throw failure('Not found.',404,'NOT_FOUND');
+   }
    if(req.method==='GET'&&url.pathname==='/api/status')return json(200,{backend:nvrStatus(),exports:{active:manager.active,queued:manager.queue.length,concurrency:manager.concurrent,persistent:!!config.dataDir,storageError:manager.storageError||null}});
    const cameraMatch=url.pathname.match(/^\/api\/cameras\/(\d+)(?:\/(snapshot))?$/);
    if(req.method==='POST'&&cameraMatch){const channel=Number(cameraMatch[1]);if(!Number.isInteger(channel)||channel<1||channel>config.channels)throw failure('Invalid camera.');
