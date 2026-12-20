@@ -84,6 +84,8 @@ export class EventStore {
         channel, camera: camera || `Camera ${channel}`,
         changedPct, object,
         known: snowdrop?.known || [],
+        known_status: snowdrop?.known_status || null,
+        unknown_persons: snowdrop?.unknown_persons || 0,
         description: snowdrop?.description || '',
         enrolled: null // {slug, name, kind, at} après confirmation
       };
