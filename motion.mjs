@@ -4,6 +4,7 @@ import {ffmpeg} from './media.mjs';
 import {captureReplay} from './replay.mjs';
 import {takeSnapshot} from './snapshot.mjs';
 import {ObjectDetector, parseObjectClasses} from './objects.mjs';
+import {SnowdropClient} from './snowdrop.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
 // flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
@@ -214,6 +215,9 @@ export class MotionDetector {
     annotateFn = annotateJpeg,
     annotateBoxFn = annotateJpegBox,
     objectDetector,
+    snowdrop,
+    snowdropUrl = config.snowdropUrl,
+    snowdropTimeoutMs = config.snowdropTimeoutS * 1000,
     reportUrl = config.monitorReportUrl,
     clientProvider,
     frameSource,
@@ -236,6 +240,7 @@ export class MotionDetector {
       classes: parseObjectClasses((config.motionObjectClasses || []).join(',')),
       logger
     });
+    this.snowdrop = snowdrop || new SnowdropClient({url: snowdropUrl, timeoutMs: snowdropTimeoutMs, fetchImpl, logger});
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -253,7 +258,7 @@ export class MotionDetector {
   state(channel) {
     if (!this.states.has(channel)) {
       this.states.set(channel, {previous: null, streak: 0, pendingBox: null, images: [], alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
-        scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null, lastObject: null});
+        scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null, lastObject: null, lastSnowdrop: null});
     }
     return this.states.get(channel);
   }
@@ -384,6 +389,7 @@ export class MotionDetector {
       startedAt: iso(this.startedAt),
       sensitivity: this.sensitivity,
       objects: this.objectDetector.status(),
+      snowdrop: this.snowdrop.status(),
       cooldownS: Math.round(this.cooldownMs / 1000),
       channels: this.channels.map(channel => {
         const state = this.state(channel);
@@ -405,7 +411,8 @@ export class MotionDetector {
           lastMotionPct: state.lastMotionPct,
           lastError: state.lastError,
           lastReport: state.lastReport,
-          lastObject: state.lastObject
+          lastObject: state.lastObject,
+          lastSnowdrop: state.lastSnowdrop
         };
       })
     };
@@ -469,6 +476,29 @@ export class MotionDetector {
         } else {
           metadata.message = `Objet non identifié · ${pct.toFixed(1)} % de l'image a changé`;
         }
+      }
+    }
+    // Snowdrop : description libre + entités connues, sur l'image non
+    // annotée, avant le rapport. Échec ou timeout = alerte inchangée.
+    if (jpeg && this.snowdrop.enabled) {
+      const analysis = await this.snowdrop.analyze(jpeg, {now: this.now});
+      this.state(channel).lastSnowdrop = this.snowdrop.last;
+      if (analysis) {
+        metadata.data.snowdrop = {
+          description: analysis.description,
+          known: analysis.known,
+          tags: analysis.tags,
+          timings_ms: analysis.timings_ms,
+          ...(analysis.warnings.length ? {warnings: analysis.warnings} : {})
+        };
+        const knownNames = analysis.known.map(k => k.name);
+        if (knownNames.length) {
+          metadata.title = `${knownNames.join(', ')} — ${name}`;
+        }
+        const parts = [];
+        if (knownNames.length) parts.push(`Reconnu : ${knownNames.join(', ')}`);
+        if (analysis.description) parts.push(analysis.description);
+        if (parts.length) metadata.message = `${parts.join(' · ')} · ${metadata.message}`;
       }
     }
     if (jpeg && this.annotate) {
