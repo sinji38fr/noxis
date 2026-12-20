@@ -51,6 +51,12 @@ export const config={
  motionObjectClasses:(process.env.MOTION_OBJECT_CLASSES||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),
  motionObjectMinConfidence:Math.min(0.95,Math.max(0.05,Number(process.env.MOTION_OBJECT_MIN_CONFIDENCE)||0.5)),
  motionObjectFilter:process.env.MOTION_OBJECT_FILTER!=='false',
+ // Plausibilité géométrique d'une boîte personne : ratio largeur/hauteur
+ // maximal, surface relative maximale, taille minimale en pixels.
+ motionPersonMaxRatio:Math.min(10,Math.max(0.1,Number(process.env.MOTION_PERSON_MAX_RATIO)||1.5)),
+ motionPersonMaxArea:Math.min(1,Math.max(0.01,Number(process.env.MOTION_PERSON_MAX_AREA)||0.70)),
+ motionPersonMinWidth:Math.max(1,Number(process.env.MOTION_PERSON_MIN_WIDTH)||20),
+ motionPersonMinHeight:Math.max(1,Number(process.env.MOTION_PERSON_MIN_HEIGHT)||28),
  motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',
  snowdropUrl:snowdropUrl(process.env.SNOWDROP_URL),
  snowdropTimeoutS:Math.min(60,Math.max(1,Number(process.env.SNOWDROP_TIMEOUT_S)||10)),...uri

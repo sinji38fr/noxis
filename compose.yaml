@@ -44,6 +44,10 @@ services:
       MOTION_OBJECT_CLASSES: ${MOTION_OBJECT_CLASSES:-}
       MOTION_OBJECT_MIN_CONFIDENCE: ${MOTION_OBJECT_MIN_CONFIDENCE:-0.5}
       MOTION_OBJECT_FILTER: ${MOTION_OBJECT_FILTER:-true}
+      MOTION_PERSON_MAX_RATIO: ${MOTION_PERSON_MAX_RATIO:-1.5}
+      MOTION_PERSON_MAX_AREA: ${MOTION_PERSON_MAX_AREA:-0.70}
+      MOTION_PERSON_MIN_WIDTH: ${MOTION_PERSON_MIN_WIDTH:-20}
+      MOTION_PERSON_MIN_HEIGHT: ${MOTION_PERSON_MIN_HEIGHT:-28}
       # Snowdrop (description + entités connues), vide ou off pour désactiver.
       # Défaut = même réseau Docker ; Snowdrop sur un autre serveur (GPU) :
       # régler SNOWDROP_URL sur son adresse LAN + préfixe, ex. http://192.168.1.50:8790/snowdrop

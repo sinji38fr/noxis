@@ -167,6 +167,10 @@ environment:
   MOTION_OBJECT_CLASSES: ""       # vide = personne,voiture,vélo,moto,camion,bus,chien,chat
   MOTION_OBJECT_MIN_CONFIDENCE: "0.5"
   MOTION_OBJECT_FILTER: "true"    # défaut : pas d'alerte sans objet voulu ; false = alerter quand même
+  MOTION_PERSON_MAX_RATIO: "1.5"  # boîte personne : largeur/hauteur maximal
+  MOTION_PERSON_MAX_AREA: "0.70"  # boîte personne : surface relative maximale
+  MOTION_PERSON_MIN_WIDTH: "20"   # boîte personne : largeur minimale, en pixels
+  MOTION_PERSON_MIN_HEIGHT: "28"  # boîte personne : hauteur minimale, en pixels
   SNOWDROP_URL: http://snowdrop:8790/snowdrop  # vide ou "off" = désactivé
   SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
@@ -184,7 +188,14 @@ n'est envoyée et aucun événement récent n'est créé. Avec
 `MOTION_OBJECT_FILTER=false` explicite, l'alerte part quand même avec
 « Objet non identifié », mais un événement sans zone détectée n'est
 **jamais** proposé dans les événements récents à enrôler : sans boîte
-d'objet, rien ne doit entrer dans l'apprentissage. Si le modèle échoue, repli automatique sur l'alerte
+d'objet, rien ne doit entrer dans l'apprentissage. Une boîte
+« personne » géométriquement invraisemblable — immense, très large et
+basse, ou minuscule — est écartée des objets voulus (raison dans
+`data.rejected_objects`) : ni alerte comme personne, ni proposition
+d'enrôlement. Seuils réglables par `MOTION_PERSON_MAX_RATIO`
+(défaut 1,5, une personne assise passe), `MOTION_PERSON_MAX_AREA`
+(défaut 0,70), `MOTION_PERSON_MIN_WIDTH` et
+`MOTION_PERSON_MIN_HEIGHT` (défauts 20 et 28 pixels). Si le modèle échoue, repli automatique sur l'alerte
 mouvement V1 : aucune alerte n'est perdue. L'état du modèle (chargé ou non,
 dernier objet, erreur) est visible dans le panneau de la page Direct et
 dans `GET /api/motion`.

@@ -457,7 +457,14 @@ export class MotionDetector {
     if (jpeg && this.objectDetector.enabled) {
       const analysis = await this.objectDetector.detect(jpeg);
       if (analysis) {
-        const {detections, wanted, inferenceMs} = analysis;
+        const {detections, wanted, rejected = [], inferenceMs} = analysis;
+        if (rejected.length) {
+          metadata.data.rejected_objects = rejected.map(d => ({
+            class: d.class, label: d.label, confidence: d.confidence,
+            box: d.box, reason: d.reason
+          }));
+          this.logger.log?.(`Mouvement caméra ${channel} : boîte personne rejetée (${rejected.map(d => d.reason).join(' ; ')})`);
+        }
         this.state(channel).lastObject = {
           at: new Date(this.now()).toISOString(), inferenceMs,
           objects: detections.map(d => ({class: d.class, label: d.label, confidence: d.confidence}))

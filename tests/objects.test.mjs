@@ -188,3 +188,37 @@ test('inférence réelle YOLOX sur image générée', {skip: !existsSync(modelPa
   assert.ok(result.inferenceMs >= 0);
   assert.equal(detector.status().loaded, true);
 });
+
+test('personBoxPlausible: immense et très large rejetées, assise acceptée', async () => {
+  const {personBoxPlausible} = await import('../objects.mjs');
+  assert.equal(personBoxPlausible({x: 100, y: 20, width: 80, height: 220}, 640, 360).ok, true);
+  assert.equal(personBoxPlausible({x: 100, y: 100, width: 160, height: 160}, 640, 360).ok, true); // assise
+  assert.equal(personBoxPlausible({x: 10, y: 10, width: 620, height: 340}, 640, 360).ok, false); // immense
+  assert.equal(personBoxPlausible({x: 10, y: 100, width: 500, height: 120}, 640, 360).ok, false); // très large
+  assert.equal(personBoxPlausible({x: 10, y: 10, width: 12, height: 24}, 640, 360).ok, false); // minuscule
+});
+
+test('ObjectDetector: boîte personne immense écartée des objets voulus', async () => {
+  const output = syntheticOutput([
+    // Personne immense couvrant presque tout le cadre 640x360.
+    {row: 26 * 52 + 26, cx: 0.5, cy: 0.5, w: 78, h: 42, objectness: 0.95, classIndex: 0, classScore: 0.95}
+  ]);
+  const detector = new ObjectDetector({
+    enabled: true,
+    imageSizeFn: () => ({width: 640, height: 360}),
+    preprocessFn: async () => new Float32Array(3 * MODEL_INPUT * MODEL_INPUT),
+    sessionFactory: async () => ({
+      ort: {Tensor: class { constructor(type, data, dims) { this.data = data; this.dims = dims; } }},
+      session: {
+        inputNames: ['images'], outputNames: ['output'],
+        run: async () => ({output: {data: output}})
+      }
+    }),
+    logger: {warn() {}}
+  });
+  const result = await detector.detect(Buffer.from([255, 216, 255, 217]));
+  assert.equal(result.detections.length, 1);
+  assert.equal(result.wanted.length, 0);
+  assert.equal(result.rejected.length, 1);
+  assert.match(result.rejected[0].reason, /trop/);
+});

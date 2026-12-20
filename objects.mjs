@@ -106,6 +106,33 @@ export function decodeYolox(output, {inputSize = MODEL_INPUT, ratio = 1,
   return nms(detections);
 }
 
+// Plausibilité géométrique d'une boîte « personne » : debout ou assise,
+// une personne est plus haute que large ou à peine plus large qu'haute.
+// Une boîte immense ou très large et basse est un faux positif (zone de
+// mouvement, meuble, décor) : elle ne doit ni déclencher l'alerte comme
+// personne, ni être proposée à l'enrôlement Snowdrop.
+export function personBoxPlausible(box, imageWidth, imageHeight, {
+  maxRatio = config.motionPersonMaxRatio,
+  maxArea = config.motionPersonMaxArea,
+  minWidth = config.motionPersonMinWidth,
+  minHeight = config.motionPersonMinHeight
+} = {}) {
+  const width = Number(box?.width), height = Number(box?.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0
+      || !imageWidth || !imageHeight) return {ok: false, reason: 'boîte vide'};
+  if (width < minWidth || height < minHeight) {
+    return {ok: false, reason: `trop petite (${Math.round(width)}x${Math.round(height)} px)`};
+  }
+  if (width / height > maxRatio) {
+    return {ok: false, reason: `trop large (ratio largeur/hauteur ${(width / height).toFixed(2)} > ${maxRatio})`};
+  }
+  const area = (width * height) / (imageWidth * imageHeight);
+  if (area > maxArea) {
+    return {ok: false, reason: `trop grande (${Math.round(area * 100)} % de l'image > ${Math.round(maxArea * 100)} %)`};
+  }
+  return {ok: true, reason: ''};
+}
+
 function iou(a, b) {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
   const right = Math.min(a.x + a.width, b.x + b.width);
@@ -189,6 +216,7 @@ export class ObjectDetector {
     classes = config.motionObjectClasses,
     minConfidence = config.motionObjectMinConfidence,
     filter = config.motionObjectFilter,
+    personLimits = {},
     sessionFactory = createSession,
     preprocessFn = preprocessJpeg,
     imageSizeFn,
@@ -200,6 +228,7 @@ export class ObjectDetector {
     this.classes = classes?.length ? classes : [...DEFAULT_OBJECT_CLASSES];
     this.minConfidence = minConfidence;
     this.filter = filter;
+    this.personLimits = personLimits;
     this.sessionFactory = sessionFactory;
     this.preprocessFn = preprocessFn;
     this.imageSizeFn = imageSizeFn;
@@ -244,7 +273,16 @@ export class ObjectDetector {
         ratio, imageWidth: size.width, imageHeight: size.height,
         minConfidence: this.minConfidence
       });
-      const wanted = detections.filter(d => this.classes.includes(d.class));
+      // Boîtes personne invraisemblables écartées des objets voulus :
+      // pas d'alerte « personne », pas de proposition d'enrôlement.
+      const rejected = [];
+      const wanted = detections.filter(d => {
+        if (!this.classes.includes(d.class)) return false;
+        if (d.class !== 'person') return true;
+        const verdict = personBoxPlausible(d.box, size.width, size.height, this.personLimits);
+        if (!verdict.ok) rejected.push({...d, reason: verdict.reason});
+        return verdict.ok;
+      });
       const inferenceMs = this.now() - started;
       this.lastError = null;
       this.lastDetection = {
@@ -252,7 +290,7 @@ export class ObjectDetector {
         inferenceMs,
         objects: detections.map(d => ({class: d.class, label: d.label, confidence: d.confidence}))
       };
-      return {detections, wanted, inferenceMs};
+      return {detections, wanted, rejected, inferenceMs};
     } catch (error) {
       this.lastError = String(error.message || error).slice(0, 160);
       this.logger.warn?.(`Détection d'objets impossible (${error.message}), repli sur l'alerte mouvement`);
@@ -268,6 +306,12 @@ export class ObjectDetector {
       classes: this.classes,
       minConfidence: this.minConfidence,
       filter: this.filter,
+      personLimits: {
+        maxRatio: this.personLimits.maxRatio ?? config.motionPersonMaxRatio,
+        maxArea: this.personLimits.maxArea ?? config.motionPersonMaxArea,
+        minWidth: this.personLimits.minWidth ?? config.motionPersonMinWidth,
+        minHeight: this.personLimits.minHeight ?? config.motionPersonMinHeight
+      },
       lastError: this.lastError,
       lastDetection: this.lastDetection
     };
