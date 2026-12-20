@@ -531,8 +531,11 @@ export class MotionDetector {
       }
     }
     // Événement conservé pour l'enrôlement assisté : image non annotée,
-    // avant le cadre rouge. Un échec d'enregistrement ne bloque pas l'alerte.
-    if (jpeg) {
+    // avant le cadre rouge. Sans boîte d'objet détecté, jamais proposé à
+    // l'apprentissage, même si le filtrage strict est désactivé et que
+    // l'alerte part quand même. Un échec d'enregistrement ne bloque pas
+    // l'alerte.
+    if (jpeg && mainObject?.box) {
       await this.events.add({
         channel, camera: name,
         changedPct: Math.round(pct * 10) / 10,
