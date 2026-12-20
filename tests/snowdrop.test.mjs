@@ -23,7 +23,12 @@ function fakeSnowdrop(mode) {
       res.end(JSON.stringify({
         description: 'Un homme devant le portail, un colis à la main.',
         objects: [],
-        known: [{name: 'Olivier', kind: 'personne', confidence: 0.87}],
+        known: mode === 'unknown' ? [] : [{name: 'Olivier', kind: 'personne', confidence: 0.87}],
+        known_status: mode === 'unknown' ? 'unknown' : 'recognized',
+        unknown_persons: mode === 'unknown' ? 1 : 0,
+        known_candidates: mode === 'unknown'
+          ? [{name: 'Alice', kind: 'personne', confidence: 0.5, recognized: false, uncertain: false}]
+          : [{name: 'Olivier', kind: 'personne', confidence: 0.87, recognized: true, uncertain: false}],
         tags: ['homme', 'portail', 'colis'],
         model: {description: 'qwen', objects: 'yolox-tiny', known: 'siglip2'},
         timings_ms: {known: 120, description: 1800},
@@ -194,4 +199,34 @@ test('detector: event kept for assisted enrollment, raw image and snowdrop verdi
     assert.equal(events[0].enrolled, null); // jamais d'auto-enrôlement
     assert.ok((await detector.events.image(events[0].id)).length > 0);
   } finally { server.close(); }
+});
+
+test('detector + snowdrop unknown person: explicit Personne inconnue, no false name', async () => {
+  const {server, url} = await fakeSnowdrop('unknown');
+  const reports = [];
+  try {
+    const detector = detectorWith(url, reports);
+    await triggerWarn(detector);
+    const metadata = JSON.parse(reports[0].options.body.get('metadata'));
+    assert.equal(metadata.title, 'Personne inconnue — Portail');
+    assert.match(metadata.message, /Personne inconnue/);
+    assert.doesNotMatch(metadata.message, /Reconnu : Alice/);
+    assert.equal(metadata.data.snowdrop.known_status, 'unknown');
+    assert.equal(metadata.data.snowdrop.unknown_persons, 1);
+    assert.equal(metadata.data.snowdrop.known_candidates[0].name, 'Alice');
+    const events = await detector.events.list();
+    assert.equal(events[0].known_status, 'unknown');
+    assert.equal(events[0].unknown_persons, 1);
+  } finally { server.close(); }
+});
+
+test('snowdrop normalization: unknown status and candidates', () => {
+  const result = normalizeSnowdropResult({
+    description: 'Une personne.', known: [], known_status: 'uncertain',
+    unknown_persons: 1,
+    known_candidates: [{name: 'Alice', kind: 'personne', confidence: 0.8, uncertain: true}]
+  });
+  assert.equal(result.known_status, 'uncertain');
+  assert.equal(result.unknown_persons, 1);
+  assert.equal(result.known_candidates[0].uncertain, true);
 });
