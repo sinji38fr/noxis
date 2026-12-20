@@ -4,18 +4,19 @@ import http from 'node:http';
 import {mkdtemp, rm, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {EventStore, MAX_EVENTS} from '../events.mjs';
+import {EventStore, MAX_EVENTS, hasObjectBox} from '../events.mjs';
 import {SnowdropClient, slugifyEntityName, validEntitySlug} from '../snowdrop.mjs';
 import {config} from '../config.mjs';
 import {createApp, exportsManager} from '../web.mjs';
 
 const jpeg = Buffer.from([255, 216, 255, 217]);
 const silent = {log() {}, warn() {}};
+const person = {class: 'person', label: 'personne', confidence: 0.9, box: {x: 10, y: 20, width: 80, height: 200}};
 
 test('events: bounded retention, newest first, ignore and enrolled marking', async () => {
   const store = new EventStore({dataDir: '', maxEvents: 3, logger: silent});
   for (let i = 0; i < 5; i++) {
-    await store.add({channel: 1, camera: `Cam ${i}`, jpeg});
+    await store.add({channel: 1, camera: `Cam ${i}`, object: person, jpeg});
   }
   const list = await store.list();
   assert.equal(list.length, 3);
@@ -27,7 +28,12 @@ test('events: bounded retention, newest first, ignore and enrolled marking', asy
   assert.equal(await store.ignore(list[1].id), true);
   assert.equal((await store.list()).length, 2);
   assert.equal(await store.ignore('0'.repeat(16)), false);
-  assert.equal(await store.add({channel: 1, jpeg: null}), null);
+  assert.equal(await store.add({channel: 1, object: person, jpeg: null}), null);
+  // Sans zone détectée : jamais d'événement enrôlable.
+  assert.equal(await store.add({channel: 1, camera: 'Sans zone', jpeg}), null);
+  assert.equal(await store.add({channel: 1, object: {class: 'person'}, jpeg}), null);
+  assert.equal(hasObjectBox({object: person}), true);
+  assert.equal(hasObjectBox({object: null}), false);
   assert.equal(MAX_EVENTS, 20);
 });
 
@@ -37,7 +43,7 @@ test('events: persisted in dataDir and reloaded after restart', async () => {
     const store = new EventStore({dataDir: dir, logger: silent});
     const event = await store.add({
       channel: 2, camera: 'Portail', changedPct: 3.2,
-      object: {class: 'person', label: 'personne', confidence: 0.9},
+      object: person,
       snowdrop: {known: [], description: 'Un homme.'}, jpeg
     });
     const reopened = new EventStore({dataDir: dir, logger: silent});
@@ -49,6 +55,23 @@ test('events: persisted in dataDir and reloaded after restart', async () => {
     await reopened.ignore(event.id);
     const files = await readdir(path.join(dir, 'motion-events'));
     assert.ok(!files.includes(`${event.id}.jpg`));
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('events: legacy event without detected area is dropped on load', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'noxis-events-legacy-'));
+  try {
+    const {mkdir, writeFile} = await import('node:fs/promises');
+    await mkdir(path.join(dir, 'motion-events'), {recursive: true});
+    const legacy = {id: 'a'.repeat(16), at: new Date().toISOString(), channel: 1,
+      camera: 'Portail', object: null, known: [], enrolled: null};
+    const kept = {...legacy, id: 'b'.repeat(16), object: person};
+    await writeFile(path.join(dir, 'motion-events', 'index.json'),
+      JSON.stringify([legacy, kept]));
+    const store = new EventStore({dataDir: dir, logger: silent});
+    const list = await store.list();
+    assert.deepEqual(list.map(e => e.id), [kept.id]);
+    assert.equal(await store.get(legacy.id), null); // pas enrôlable
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
 
@@ -113,10 +136,10 @@ test('web: events list, image, enroll existing + new, ignore, duplicate refused'
   const previousToken = config.apiToken;
   config.apiToken = 'synthetic-token';
   const store = new EventStore({dataDir: '', logger: silent});
-  const first = await store.add({channel: 1, camera: 'Portail', jpeg,
+  const first = await store.add({channel: 1, camera: 'Portail', object: person, jpeg,
     snowdrop: {known: [{name: 'Olivier', kind: 'personne', confidence: 0.8}], description: 'Un homme.'}});
-  const second = await store.add({channel: 1, camera: 'Portail', jpeg});
-  const third = await store.add({channel: 2, camera: 'Jardin', jpeg});
+  const second = await store.add({channel: 1, camera: 'Portail', object: person, jpeg});
+  const third = await store.add({channel: 2, camera: 'Jardin', object: person, jpeg});
   const motionDetector = {
     status: () => ({enabled: true}),
     events: store,
@@ -167,7 +190,7 @@ test('web: snowdrop off explains itself, enroll refused, events still listed', a
   const previousToken = config.apiToken;
   config.apiToken = 'synthetic-token';
   const store = new EventStore({dataDir: '', logger: silent});
-  const event = await store.add({channel: 1, camera: 'Portail', jpeg});
+  const event = await store.add({channel: 1, camera: 'Portail', object: person, jpeg});
   const motionDetector = {
     status: () => ({enabled: true}),
     events: store,
