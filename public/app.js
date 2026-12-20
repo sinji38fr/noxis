@@ -11,6 +11,8 @@ Object.assign(text.fr,{motionTitle:'Détection de mouvement',motionOn:'Activée'
 Object.assign(text.en,{motionTitle:'Motion detection',motionOn:'Enabled',motionOff:'Disabled',motionOffHint:'Detection is disabled (MOTION_ENABLED=false): no alert will be sent. To enable it, remove that variable from the noxis compose file or set it to true, then recreate the container.',motionNotConfigured:'Enabled, but scanning not started: NVR credentials are not configured in the compose file.',motionNotRunning:'Enabled, but scanning not started.',motionScanning:'Scanning',motionStarting:'Starting scan…',motionReconnecting:'Reconnecting to stream…',motionAlert:'Motion detected',motionCalm:'Calm',motionLastFrame:'last frame',motionLastMotion:'last motion',motionNever:'never',motionAgo:'',motionSeconds:'s ago',motionMinutes:'min ago',motionReportOk:'last report sent',motionReportError:'last report failed',motionNoReport:'no report sent yet',motionSensitivity:'sensitivity',motionCooldown:'cooldown',motionObjects:'objects',motionObjectsOff:'disabled',motionObjectsLoaded:'model loaded',motionObjectsNotLoaded:'model not loaded yet',motionObjectsError:'model error',motionLastObject:'last object'});
 Object.assign(text.fr,{eventsTitle:'Événements récents',eventsHint:'Confirme qui est sur l’image pour alimenter les entités connues de Snowdrop. Rien n’est enrôlé sans ta confirmation.',eventsEmpty:'Aucun événement récent pour l’instant.',eventsSnowdropOff:'Snowdrop n’est pas configurée (SNOWDROP_URL vide ou off) : l’enrôlement est indisponible, les événements restent affichés.',eventsEntitiesError:'Entités Snowdrop injoignables',eventKnown:'Reconnu',eventUnknown:'Personne inconnue',eventObject:'Objet',eventExisting:'Entité existante',eventNew:'Nouvelle entité…',eventName:'Nom',eventKind:'Type',eventKindPerson:'personne',eventKindVehicle:'véhicule',eventKindAnimal:'animal',eventKindOther:'autre',eventEnroll:'Enrôler cette image',eventIgnore:'Ignorer',eventEnrolled:'Enrôlé comme',eventEnrolling:'Enrôlement…',eventRefs:'référence(s)'});
 Object.assign(text.en,{eventsTitle:'Recent events',eventsHint:'Confirm who is in the picture to feed Snowdrop known entities. Nothing is enrolled without your confirmation.',eventsEmpty:'No recent event yet.',eventsSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): enrollment is unavailable, events are still shown.',eventsEntitiesError:'Snowdrop entities unreachable',eventKnown:'Recognized',eventUnknown:'Unknown person',eventObject:'Object',eventExisting:'Existing entity',eventNew:'New entity…',eventName:'Name',eventKind:'Kind',eventKindPerson:'person',eventKindVehicle:'vehicle',eventKindAnimal:'animal',eventKindOther:'other',eventEnroll:'Enroll this image',eventIgnore:'Ignore',eventEnrolled:'Enrolled as',eventEnrolling:'Enrolling…',eventRefs:'reference(s)',motionSnowdrop:'Snowdrop',motionSnowdropOff:'disabled',motionSnowdropOk:'last call OK',motionSnowdropError:'last call failed',motionSnowdropNever:'no call yet',motionSnowdropKnown:'recognized'});
+Object.assign(text.fr,{knownTitle:'Entités connues Snowdrop',knownHint:'Images de référence utilisées pour reconnaître chaque entité. Supprime celles de mauvaise qualité qui provoquent des confusions.',knownEmpty:'Aucune entité connue pour l’instant.',knownNoImages:'Aucune image de référence.',knownSnowdropOff:'Snowdrop n’est pas configurée (SNOWDROP_URL vide ou off) : les images de référence sont indisponibles.',knownImagesError:'Images de référence injoignables',knownDelete:'Supprimer',knownDeleting:'Suppression…',knownDeleted:'Image de référence supprimée',knownDeleteConfirm:'Supprimer définitivement cette image de référence ?'});
+Object.assign(text.en,{knownTitle:'Snowdrop known entities',knownHint:'Reference images used to recognize each entity. Delete poor-quality ones that cause mix-ups.',knownEmpty:'No known entity yet.',knownNoImages:'No reference image.',knownSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): reference images are unavailable.',knownImagesError:'Reference images unreachable',knownDelete:'Delete',knownDeleting:'Deleting…',knownDeleted:'Reference image deleted',knownDeleteConfirm:'Permanently delete this reference image?'});
 let lang=localStorage.getItem('noxis-language')||'fr';if(!text[lang])lang='fr';
 const t=key=>text[lang][key]||key;
 let selectedCameras=null;
@@ -19,7 +21,7 @@ const liveStreams=new Map(),jobs=new Map(),selection=new Map();let names={};
 const errorKeys={LOGIN_REQUIRED:'sessionExpired',NVR_AUTH:'loginFailed',NVR_UNREACHABLE:'networkError',NVR_SEARCH:'infoFailed',DATE_RANGE:'outsideHistory',EXPORT_BUSY:'busy',LIVE_BUSY:'liveBusy',EXPORT_RANGE:'invalidRange'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').className=success?'success':'';$('notice').hidden=!message;}
 async function api(route,body){let response;try{response=await fetch(endpoint(route),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Noxis-Client':'1'},body:JSON.stringify(body)});}catch{throw Object.assign(new Error(t('networkError')),{code:'NETWORK'});}const value=await response.json();if(!response.ok)throw Object.assign(new Error(errorKeys[value.code]?t(errorKeys[value.code]):value.error||t('exportFailed')),{code:value.code,status:response.status});return value;}
-function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
+function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
 $('language').addEventListener('change',()=>{lang=$('language').value;localStorage.setItem('noxis-language',lang);translate();});
 async function syncCameraNames(){const data=await api('/api/cameras');for(const camera of data.cameras){if(names[camera.channel]&&camera.name==='Camera '+camera.channel)await api('/api/cameras/'+camera.channel,{name:names[camera.channel]});else if(camera.name!=='Camera '+camera.channel)names[camera.channel]=camera.name;}document.querySelectorAll('.camera').forEach(card=>card.querySelector('input').value=cameraName(Number(card.dataset.channel)));renderCameraFilters();}
 function cameraName(channel){return names[channel]||`${t('camera')} ${channel}`;}
@@ -54,7 +56,7 @@ function setView(name){if(view==='live'&&name!=='live')stopAll();view=name;docum
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 async function login(body={}){const state=await api('/api/session',body);connected=true;await syncCameraNames();$('password').value='';$('login').hidden=true;$('application').hidden=false;$('logout').hidden=state.configured;translate();notice('');restoreJobs();startMotionPolling();}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();try{await login({username:$('username').value,password:$('password').value});}catch(error){notice(error.message);}});
-$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;eventsData=null;eventsSignature='';renderMotion();renderEvents(true);$('application').hidden=true;$('login').hidden=false;translate();});
+$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
 function timeValue(value){return value.length===5?value+':00':value;}
 function query(p=1){return {Channel:Array.from({length:cfg.channels},(_,i)=>selectedCameras.has(i+1)?'True':'False'),Type:[...document.querySelectorAll('[name=event]')].map(e=>e.checked?'True':'False'),Date:$('date').value,BeginTime:timeValue($('from').value),EndTime:timeValue($('until').value),PageSize:Number($('page-size').value),CurrentPage:p,Reload:'True'};}
 async function search(q=query()){if(querying)return;if(!q.Channel.includes('True')){notice(lang==='fr'?'Choisissez au moins une caméra.':'Choose at least one camera.');return;}querying=true;$('search-button').disabled=true;notice(t('searching'));try{const data=await api('/api/search',q);rows=data.rows;total=data.total;page=data.page;lastQuery=q;renderRecords();notice(`${total} ${t('found')}`,true);}catch(error){notice(error.message);}finally{querying=false;$('search-button').disabled=false;}}
@@ -109,7 +111,99 @@ function renderMotion(){
 }
 async function pollMotion(){if(!connected)return;try{motionData=await api('/api/motion');}catch{motionData=null;}renderMotion();pollEvents();}
 let eventsData=null,eventsSignature='';
-async function pollEvents(){if(!connected)return;try{eventsData=await api('/api/motion/events');}catch{eventsData=null;}renderEvents();}
+async function pollEvents(){if(!connected)return;try{eventsData=await api('/api/motion/events');}catch{eventsData=null;}renderEvents();syncKnown();}
+// Entités connues et leurs images de référence : section séparée des
+// événements récents, re-rendue indépendamment pour ne jamais écraser un
+// formulaire d'enrôlement en cours de saisie. Les listes d'images ne sont
+// rechargées que si les entités ont changé (ou après une suppression).
+let knownData=null,knownSignature='',knownEntitiesSignature='',knownLoading=false;
+function knownEntitiesKey(){
+ if(!eventsData)return '';
+ return JSON.stringify({enabled:eventsData.snowdropEnabled,error:eventsData.entitiesError||null,
+  entities:(eventsData.entities||[]).map(e=>[e.slug,e.name,e.kind,e.references])});
+}
+async function syncKnown(force=false){
+ if(!connected||!eventsData)return;
+ const key=knownEntitiesKey();
+ if(!force&&key===knownEntitiesSignature)return;
+ if(knownLoading&&!force)return;
+ knownEntitiesSignature=key;knownLoading=true;
+ try{
+  if(!eventsData.snowdropEnabled){knownData={snowdropEnabled:false,entities:[]};renderKnown();return;}
+  const entities=await Promise.all((eventsData.entities||[]).map(async entity=>{
+   try{
+    const data=await api(`/api/motion/known/${encodeURIComponent(entity.slug)}/images`);
+    return {...entity,images:data.images||[],imagesError:null};
+   }catch(error){return {...entity,images:[],imagesError:error.message};}
+  }));
+  knownData={snowdropEnabled:true,entities,entitiesError:eventsData.entitiesError||null};
+ }finally{knownLoading=false;renderKnown();}
+}
+function renderKnown(force=false){
+ const list=$('known-list');if(!list)return;
+ const signature=JSON.stringify(knownData)+lang;
+ if(!force&&signature===knownSignature)return;
+ knownSignature=signature;
+ list.replaceChildren();
+ const line=(textContent,className)=>{const p=document.createElement('p');p.className=className||'motion-line';p.textContent=textContent;list.append(p);return p;};
+ if(!knownData){line('…');return;}
+ line(t('knownHint'));
+ if(!knownData.snowdropEnabled){line(t('knownSnowdropOff'));return;}
+ if(knownData.entitiesError)line(`${t('eventsEntitiesError')} : ${knownData.entitiesError}`,'motion-line event-error');
+ if(!knownData.entities.length){line(t('knownEmpty'));return;}
+ for(const entity of knownData.entities){
+  const block=document.createElement('div');block.className='known-entity';
+  const heading=document.createElement('p');heading.className='event-meta';
+  heading.textContent=`${entity.name} (${entity.kind}, ${entity.images?.length??entity.references} ${t('eventRefs')})`;
+  block.append(heading);
+  if(entity.imagesError){
+   const error=document.createElement('p');error.className='motion-line event-error';
+   error.textContent=`${t('knownImagesError')} : ${entity.imagesError}`;block.append(error);
+  }else if(!entity.images.length){
+   const empty=document.createElement('p');empty.className='motion-line';
+   empty.textContent=t('knownNoImages');block.append(empty);
+  }else{
+   const grid=document.createElement('div');grid.className='known-grid';
+   for(const image of entity.images){
+    const card=document.createElement('figure');card.className='known-card';
+    const img=document.createElement('img');img.className='known-thumb';img.loading='lazy';
+    img.src=endpoint(`/api/motion/known/${encodeURIComponent(entity.slug)}/images/${encodeURIComponent(image.file)}`);
+    img.alt=`${entity.name} — ${image.file}`;
+    const caption=document.createElement('figcaption');
+    const when=image.modified_at?new Date(image.modified_at).toLocaleString(lang==='fr'?'fr-FR':'en-GB'):'';
+    const size=image.size!=null?`${Math.max(1,Math.round(image.size/1024))} Ko`:'';
+    caption.textContent=[image.file,when,size].filter(Boolean).join(' · ');
+    caption.title=caption.textContent;
+    const feedback=document.createElement('p');feedback.className='motion-line event-error';feedback.hidden=true;
+    const button=document.createElement('button');button.type='button';button.className='secondary known-delete';
+    button.textContent=t('knownDelete');
+    button.setAttribute('aria-label',`${t('knownDelete')} ${image.file} (${entity.name})`);
+    button.addEventListener('click',async()=>{
+     if(!window.confirm(`${t('knownDeleteConfirm')}\n${entity.name} — ${image.file}`))return;
+     button.disabled=true;button.textContent=t('knownDeleting');feedback.hidden=true;
+     try{
+      const result=await api(`/api/motion/known/${encodeURIComponent(entity.slug)}/images/${encodeURIComponent(image.file)}/delete`,{});
+      notice(`✓ ${t('knownDeleted')} : ${entity.name} — ${result.deleted||image.file}`,true);
+      // Met à jour les compteurs connus sans re-rendre les événements :
+      // le formulaire d'enrôlement en cours reste intact.
+      if(eventsData&&Array.isArray(result.known)&&result.known.length){
+       eventsData.entities=result.known;
+       eventsSignature=JSON.stringify(eventsData)+lang;
+      }
+      await syncKnown(true);
+     }catch(error){
+      feedback.textContent=error.message;feedback.hidden=false;
+      notice(error.message);
+      button.disabled=false;button.textContent=t('knownDelete');
+     }
+    });
+    card.append(img,caption,button,feedback);grid.append(card);
+   }
+   block.append(grid);
+  }
+  list.append(block);
+ }
+}
 function renderEvents(force=false){
  const list=$('events-list');if(!list)return;
  // Ne pas re-rendre à chaque poll : le formulaire en cours de saisie

@@ -24,6 +24,24 @@ export function validEntitySlug(slug) {
   return typeof slug === 'string' && ENTITY_SLUG.test(slug) && !slug.includes('..');
 }
 
+// Nom de fichier d'une image de référence chez Snowdrop : un seul segment,
+// extension image, aucune traversée (ni séparateur, ni « .. », ni fichier
+// caché). Les espaces et accents des photos déposées à la main restent
+// acceptés ; l'appelant encode le nom dans l'URL.
+const REFERENCE_IMAGE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+export function validReferenceFilename(file) {
+  return typeof file === 'string'
+    && file.length >= 5 && file.length <= 255
+    && !file.startsWith('.') && !file.includes('..')
+    && !/[\u0000-\u001f\u007f/\\]/.test(file)
+    && REFERENCE_IMAGE.test(file);
+}
+
+const IMAGE_CONTENT_TYPES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+  webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif'
+};
+
 export function normalizeSnowdropUrl(input) {
   const raw = String(input ?? '').trim();
   if (!raw || ['off', 'false', 'no', 'none'].includes(raw.toLowerCase())) return '';
@@ -135,17 +153,44 @@ export class SnowdropClient {
     }
   }
 
-  // Entités connues de Snowdrop : [{slug, name, kind, references, ready}].
-  // Lève en cas d'échec : l'appelant affiche l'erreur, l'événement reste.
-  async listKnown() {
+  #assertEnabled() {
     if (!this.enabled) throw new Error('Snowdrop non configurée (SNOWDROP_URL vide ou off)');
-    const response = await this.fetchImpl(`${this.url}/known`, {
-      signal: AbortSignal.timeout(this.timeoutMs)
-    });
-    if (!response.ok) throw new Error(`Snowdrop : HTTP ${response.status}`);
-    const payload = await response.json();
-    const list = Array.isArray(payload?.known) ? payload.known : [];
-    return list
+  }
+
+  // Appel Snowdrop avec timeout et erreurs propres : le message reprend
+  // l'erreur JSON de Snowdrop quand elle existe, et error.status porte le
+  // statut HTTP amont (404 entité/image introuvable…) pour l'appelant.
+  async #request(path, options = {}) {
+    this.#assertEnabled();
+    let response;
+    try {
+      response = await this.fetchImpl(`${this.url}${path}`, {
+        ...options, signal: AbortSignal.timeout(this.timeoutMs)
+      });
+    } catch (error) {
+      const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? `Snowdrop : timeout après ${Math.round(this.timeoutMs / 1000)} s`
+        : `Snowdrop injoignable (${String(error.message || error).slice(0, 160)})`;
+      throw new Error(message);
+    }
+    if (!response.ok) {
+      let payload = null;
+      try { payload = await response.json(); } catch { /* réponse non JSON */ }
+      const error = new Error(`Snowdrop : ${clean(payload?.error, 200) || `HTTP ${response.status}`}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response;
+  }
+
+  async #requestJson(path, options = {}) {
+    const response = await this.#request(path, options);
+    try { return await response.json(); }
+    catch { throw new Error('Snowdrop : réponse illisible'); }
+  }
+
+  #normalizeKnown(list) {
+    return (Array.isArray(list) ? list : [])
       .filter(e => e && clean(e.name, 120))
       .slice(0, 200)
       .map(e => ({
@@ -158,6 +203,68 @@ export class SnowdropClient {
         ready: e.ready !== false
       }))
       .filter(e => e.slug);
+  }
+
+  // Entités connues de Snowdrop : [{slug, name, kind, references, ready}].
+  // Lève en cas d'échec : l'appelant affiche l'erreur, l'événement reste.
+  async listKnown() {
+    const payload = await this.#requestJson('/known');
+    return this.#normalizeKnown(payload?.known);
+  }
+
+  #referencePath(slug, file) {
+    if (!validEntitySlug(slug)) throw new Error('Nom d’entité invalide');
+    if (file !== undefined && !validReferenceFilename(file)) {
+      throw new Error('Nom d’image de référence invalide');
+    }
+    return `/known/${encodeURIComponent(slug)}/images`
+      + (file === undefined ? '' : `/${encodeURIComponent(file)}`);
+  }
+
+  // Images de référence d'une entité :
+  // {slug, images: [{file, size, modified_at}]}.
+  async listReferenceImages(slug) {
+    const payload = await this.#requestJson(this.#referencePath(slug));
+    const images = (Array.isArray(payload?.images) ? payload.images : [])
+      .filter(image => image && validReferenceFilename(image.file))
+      .slice(0, 500)
+      .map(image => ({
+        file: image.file,
+        size: Number.isFinite(Number(image.size)) ? Number(image.size) : null,
+        modified_at: clean(image.modified_at, 60) || null
+      }));
+    return {slug: validEntitySlug(payload?.slug) ? payload.slug : slug, images};
+  }
+
+  // Contenu d'une image de référence : {bytes, contentType}. Le type est
+  // validé image/* (repli sur l'extension) pour ne jamais relayer autre
+  // chose qu'une image dans la page noxis.
+  async referenceImage(slug, file) {
+    const response = await this.#request(this.#referencePath(slug, file));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length) throw new Error('Snowdrop : image de référence vide');
+    if (bytes.length > 25 * 1024 * 1024) {
+      throw new Error('Snowdrop : image de référence trop volumineuse');
+    }
+    const declared = clean(response.headers?.get?.('content-type'), 100)
+      .split(';')[0].trim().toLowerCase();
+    const fallback = IMAGE_CONTENT_TYPES[file.split('.').pop().toLowerCase()]
+      || 'application/octet-stream';
+    return {bytes, contentType: declared.startsWith('image/') ? declared : fallback};
+  }
+
+  // Supprime une image de référence (mauvaise qualité, confusion…) après
+  // confirmation humaine dans la page noxis. Retourne
+  // {ok, deleted, slug, known} avec les entités à jour de Snowdrop.
+  async deleteReferenceImage(slug, file) {
+    const payload = await this.#requestJson(this.#referencePath(slug, file),
+      {method: 'DELETE'});
+    return {
+      ok: payload?.ok !== false,
+      deleted: validReferenceFilename(payload?.deleted) ? payload.deleted : file,
+      slug: validEntitySlug(payload?.slug) ? payload.slug : slug,
+      known: this.#normalizeKnown(payload?.known)
+    };
   }
 
   // Enrôle une image comme photo de référence d'une entité, après

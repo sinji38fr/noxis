@@ -16,7 +16,7 @@ import {ExportManager} from './jobs.mjs';
 import {captureReplay} from './replay.mjs';
 import {streamLive} from './media.mjs';
 import {MotionDetector} from './motion.mjs';
-import {ENTITY_KINDS,slugifyEntityName,validEntitySlug} from './snowdrop.mjs';
+import {ENTITY_KINDS,slugifyEntityName,validEntitySlug,validReferenceFilename} from './snowdrop.mjs';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 export const exportsManager=new ExportManager();
 let configuredClient,loginPending;
@@ -87,6 +87,34 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
      catch(error){entitiesError=String(error.message||error).slice(0,200);}
     }
     return json(200,{snowdropEnabled:motion.snowdrop.enabled,events,entities,entitiesError});
+   }
+   // Images de référence Snowdrop d'une entité connue : liste, vignette et
+   // suppression (POST .../delete, comme enroll/ignore), pour retirer une
+   // référence de mauvaise qualité qui provoque des confusions. Même accès
+   // authentifié que l'enrôlement ; slug et fichier validés anti-traversée
+   // ici et dans le client Snowdrop.
+   const knownMatch=url.pathname.match(/^\/api\/motion\/known\/([^/]+)\/images(?:\/([^/]+)(\/delete)?)?$/);
+   if(knownMatch){
+    let slug='',file='';
+    try{slug=decodeURIComponent(knownMatch[1]);if(knownMatch[2])file=decodeURIComponent(knownMatch[2]);}
+    catch{throw failure('Nom d’entité ou d’image invalide.');}
+    if(!validEntitySlug(slug))throw failure('Nom d’entité invalide.');
+    if(file&&!validReferenceFilename(file))throw failure('Nom d’image de référence invalide.');
+    if(!motion.snowdrop.enabled)throw failure('Snowdrop non configurée (SNOWDROP_URL vide ou off).',503,'SNOWDROP_OFF');
+    try{
+     if(req.method==='GET'&&!file)return json(200,await motion.snowdrop.listReferenceImages(slug));
+     if(req.method==='GET'&&file&&!knownMatch[3]){
+      const image=await motion.snowdrop.referenceImage(slug,file);
+      res.writeHead(200,{'Content-Type':image.contentType,'Content-Length':image.bytes.length});
+      return res.end(image.bytes);
+     }
+     if(req.method==='POST'&&file&&knownMatch[3])
+      return json(200,await motion.snowdrop.deleteReferenceImage(slug,file));
+    }catch(error){
+     const status=[400,404].includes(error.status)?error.status:502;
+     throw failure(String(error.message||error).slice(0,300),status,'SNOWDROP_ERROR');
+    }
+    throw failure('Not found.',404,'NOT_FOUND');
    }
    const eventMatch=url.pathname.match(/^\/api\/motion\/events\/([a-f0-9]{16})(?:\/(image|enroll|ignore))?$/);
    if(eventMatch){

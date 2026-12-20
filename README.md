@@ -231,6 +231,20 @@ nouveau jeton. API correspondante : `GET /api/motion/events`,
 `POST /api/motion/events/<id>/enroll` (`{slug}` ou `{name, kind}`),
 `POST /api/motion/events/<id>/ignore`.
 
+La section « Entités connues Snowdrop » de la même page liste chaque
+entité avec les vignettes de ses images de référence
+(`GET {SNOWDROP_URL}/known/<slug>/images`). Une référence de mauvaise
+qualité qui provoque des confusions (par exemple être reconnu comme
+quelqu'un d'autre) se supprime d'un clic, après confirmation :
+noxis appelle `DELETE {SNOWDROP_URL}/known/<slug>/images/<fichier>` et
+Snowdrop recharge ses entités. API correspondante :
+`GET /api/motion/known/<slug>/images`,
+`GET /api/motion/known/<slug>/images/<fichier>`,
+`POST /api/motion/known/<slug>/images/<fichier>/delete`, avec le même
+accès authentifié et une validation anti-traversée du slug et du nom de
+fichier. Si `SNOWDROP_URL` est vide ou `off`, la section l'explique et
+rien n'est appelé.
+
 L'état de la détection (activée ou non, scan en cours par caméra, dernier
 mouvement, dernier rapport envoyé) est visible sur la page Direct de
 l'interface web et via `GET /api/motion` (authentifié comme le reste de

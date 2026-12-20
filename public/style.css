@@ -14,3 +14,11 @@ td input[type=checkbox],th input[type=checkbox]{min-height:0;width:16px;height:1
 .event-form label{min-width:150px}.event-form button{padding:10px 14px}
 .event-enrolled{color:#94e6be}.event-error{color:#f2b183}
 @media(max-width:700px){.event-card{grid-template-columns:1fr}.event-thumb{width:100%}}
+
+.known-panel{margin-bottom:20px}.known-panel .section-heading{margin-bottom:8px}
+.known-entity{padding:14px 0;border-top:1px solid var(--line)}
+.known-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:10px}
+.known-card{margin:0;display:grid;gap:8px;align-content:start}
+.known-thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block;background:#080f16}
+.known-card figcaption{font-size:10px;color:#8094a7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.known-delete{padding:8px 12px;font-size:11px;justify-self:start}
