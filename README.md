@@ -213,8 +213,13 @@ Depuis cette section, tu confirmes qui est sur l'image : choix d'une
 entité existante de Snowdrop, ou nouvelle entité (nom libre + type :
 personne, véhicule, animal, autre), puis « Enrôler cette image ». L'image
 part alors chez Snowdrop comme photo de référence
-(`POST {SNOWDROP_URL}/known/<slug>`), qui recharge immédiatement ses
-entités. « Ignorer » retire l'événement sans rien enrôler. **Rien n'est
+(`POST {SNOWDROP_URL}/known/<slug>`), avec la boîte de l'objet détecté :
+Snowdrop recadre sur la personne, le véhicule ou l'animal et ne mémorise
+que ce recadrage, pas l'image complète ni son décor. Les vignettes de la
+section « Entités connues Snowdrop » montrent donc ce qui est réellement
+mémorisé, avec un badge « recadrage » ou « image entière — à
+ré-enrôler » pour les anciennes références pleine image, à supprimer et
+ré-enrôler. « Ignorer » retire l'événement sans rien enrôler. **Rien n'est
 jamais enrôlé sans ta confirmation** : pas d'auto-apprentissage, une
 erreur ne peut pas s'auto-renforcer. Un événement enrôlé est marqué comme
 tel et ne peut pas l'être deux fois ; si Snowdrop est injoignable,
