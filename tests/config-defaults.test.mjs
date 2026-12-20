@@ -26,12 +26,12 @@ function readConfig(vars) {
   return JSON.parse(run.stdout.trim());
 }
 
-test('config: détection et objets activés par défaut quand les variables sont absentes', () => {
+test('config: détection, objets et filtrage strict activés par défaut quand les variables sont absentes', () => {
   const config = readConfig({});
   assert.equal(config.motionEnabled, true);
   assert.equal(config.motionObjectsEnabled, true);
   assert.equal(config.motionAnnotate, true);
-  assert.equal(config.motionObjectFilter, false);
+  assert.equal(config.motionObjectFilter, true);
   assert.equal(config.monitorReportUrl, 'http://monitoring:8080/monitoring/api/v1/report');
 });
 
@@ -50,4 +50,9 @@ test('config: true explicite reste activé pour les deux variables', () => {
   const config = readConfig({MOTION_ENABLED: 'true', MOTION_OBJECTS_ENABLED: 'true'});
   assert.equal(config.motionEnabled, true);
   assert.equal(config.motionObjectsEnabled, true);
+});
+
+test('config: MOTION_OBJECT_FILTER=false explicite désactive le filtrage strict', () => {
+  assert.equal(readConfig({MOTION_OBJECT_FILTER: 'false'}).motionObjectFilter, false);
+  assert.equal(readConfig({MOTION_OBJECT_FILTER: 'true'}).motionObjectFilter, true);
 });
