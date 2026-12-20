@@ -16,6 +16,8 @@ test('events: red crop frame overlay when a box exists, note otherwise', async (
   assert.match(app, /box\.height\/img\.naturalHeight\*100/);
   // Sans boîte : pas de cadre, mention explicite.
   assert.match(app, /event\.object\?\.box\?'eventCrop':'eventNoBox'/);
+  assert.match(app, /non proposé à l’apprentissage/);
+  assert.match(app, /o\.filter\?'motionFilterOn':'motionFilterOff'/);
   assert.match(css, /\.event-thumb-wrap\{position:relative/);
   assert.match(css, /\.event-crop-frame\{position:absolute;border:3px solid #ff2b2b/);
 });
