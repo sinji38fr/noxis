@@ -204,6 +204,33 @@ Vide ou `off` désactive l'appel. Snowdrop absent, en erreur ou trop lent
 l'alerte : le rapport part comme avant, et l'erreur est visible dans le
 panneau de détection et `GET /api/motion` (`snowdrop`, `lastSnowdrop`).
 
+### Enrôlement assisté des entités connues
+
+Chaque événement de mouvement est conservé dans la section
+« Événements récents » de la page Direct (20 derniers, image non annotée,
+heure, caméra, objet principal, entité reconnue et description Snowdrop).
+Depuis cette section, tu confirmes qui est sur l'image : choix d'une
+entité existante de Snowdrop, ou nouvelle entité (nom libre + type :
+personne, véhicule, animal, autre), puis « Enrôler cette image ». L'image
+part alors chez Snowdrop comme photo de référence
+(`POST {SNOWDROP_URL}/known/<slug>`), qui recharge immédiatement ses
+entités. « Ignorer » retire l'événement sans rien enrôler. **Rien n'est
+jamais enrôlé sans ta confirmation** : pas d'auto-apprentissage, une
+erreur ne peut pas s'auto-renforcer. Un événement enrôlé est marqué comme
+tel et ne peut pas l'être deux fois ; si Snowdrop est injoignable,
+l'événement reste en attente.
+
+Les événements survivent aux redémarrages si `NOXIS_DATA_DIR` est
+configuré (images et index dans `<NOXIS_DATA_DIR>/motion-events/`,
+20 maximum, les plus anciens sont supprimés) ; sinon ils vivent en
+mémoire. Si `SNOWDROP_URL` est vide ou `off`, la section l'explique et
+l'enrôlement est indisponible, le reste de la page fonctionne normalement.
+L'accès est celui de l'interface noxis (session ou jeton API), sans
+nouveau jeton. API correspondante : `GET /api/motion/events`,
+`GET /api/motion/events/<id>/image`,
+`POST /api/motion/events/<id>/enroll` (`{slug}` ou `{name, kind}`),
+`POST /api/motion/events/<id>/ignore`.
+
 L'état de la détection (activée ou non, scan en cours par caméra, dernier
 mouvement, dernier rapport envoyé) est visible sur la page Direct de
 l'interface web et via `GET /api/motion` (authentifié comme le reste de
