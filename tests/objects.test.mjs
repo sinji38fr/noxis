@@ -92,7 +92,7 @@ function harness(objectDetector) {
       signal.addEventListener('abort', resolve, {once: true});
     }),
     snapshotFn: async () => ({jpeg: Buffer.from([255, 216, 255, 217])}),
-    annotate: false, objectDetector,
+    annotate: false, objectDetector, snowdropUrl: '',
     fetchImpl: async (url, options) => { reports.push(options); return {ok: true, status: 202}; },
     nameProvider: async () => [{channel: 2, name: 'Portail'}],
     logger: {log() {}, warn() {}}
