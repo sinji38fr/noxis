@@ -3,6 +3,7 @@ import {config} from './config.mjs';
 import {ffmpeg} from './media.mjs';
 import {captureReplay} from './replay.mjs';
 import {takeSnapshot} from './snapshot.mjs';
+import {ObjectDetector, parseObjectClasses} from './objects.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
 // flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
@@ -100,10 +101,17 @@ export function jpegSize(buffer) {
 
 // Dessine le rectangle rouge sur le JPEG via ffmpeg drawbox (ré-encodage).
 // En cas d'échec, retourne l'image d'origine : l'alerte prime sur l'annotation.
-export function annotateJpeg(jpeg, box, {spawnImpl = spawn, timeoutMs = 5000} = {}) {
+export function annotateJpeg(jpeg, box, options = {}) {
   const size = jpegSize(jpeg);
   const scaled = size && scaleBox(box, size.width, size.height);
   if (!scaled) return Promise.resolve(jpeg);
+  return annotateJpegBox(jpeg, scaled, options);
+}
+
+// Dessine un rectangle rouge déjà en coordonnées de l'image (boîte d'objet).
+export function annotateJpegBox(jpeg, scaled, {spawnImpl = spawn, timeoutMs = 5000} = {}) {
+  const size = jpegSize(jpeg);
+  if (!size || !scaled) return Promise.resolve(jpeg);
   const thickness = Math.max(2, Math.round(size.width / 200));
   return new Promise(resolve => {
     let child, chunks = [], settled = false;
@@ -204,6 +212,8 @@ export class MotionDetector {
     cooldownMs = config.motionCooldownS * 1000,
     annotate = config.motionAnnotate !== false,
     annotateFn = annotateJpeg,
+    annotateBoxFn = annotateJpegBox,
+    objectDetector,
     reportUrl = config.monitorReportUrl,
     clientProvider,
     frameSource,
@@ -220,6 +230,12 @@ export class MotionDetector {
     this.cooldownMs = cooldownMs;
     this.annotate = annotate;
     this.annotateFn = annotateFn;
+    this.annotateBoxFn = annotateBoxFn;
+    this.objectDetector = objectDetector || new ObjectDetector({
+      imageSizeFn: jpegSize,
+      classes: parseObjectClasses((config.motionObjectClasses || []).join(',')),
+      logger
+    });
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -237,7 +253,7 @@ export class MotionDetector {
   state(channel) {
     if (!this.states.has(channel)) {
       this.states.set(channel, {previous: null, streak: 0, pendingBox: null, images: [], alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
-        scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null});
+        scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null, lastObject: null});
     }
     return this.states.get(channel);
   }
@@ -335,8 +351,9 @@ export class MotionDetector {
     state.lastWarnAt = this.now();
     const motionBox = state.pendingBox;
     state.pendingBox = null;
-    await this.sendWarn(channel, pct, motionBox);
-    this.scheduleOk(channel); // après l'envoi : le ok ne doit jamais précéder le warn
+    const sent = await this.sendWarn(channel, pct, motionBox);
+    if (sent) this.scheduleOk(channel); // après l'envoi : le ok ne doit jamais précéder le warn
+    else { state.alerting = false; state.streak = 0; } // filtré (V2 strict) : pas d'épisode, cooldown conservé
   }
 
   scheduleOk(channel) {
@@ -366,6 +383,7 @@ export class MotionDetector {
       running: !!this.controller,
       startedAt: iso(this.startedAt),
       sensitivity: this.sensitivity,
+      objects: this.objectDetector.status(),
       cooldownS: Math.round(this.cooldownMs / 1000),
       channels: this.channels.map(channel => {
         const state = this.state(channel);
@@ -386,7 +404,8 @@ export class MotionDetector {
           lastMotionAt: iso(state.lastMotionAt),
           lastMotionPct: state.lastMotionPct,
           lastError: state.lastError,
-          lastReport: state.lastReport
+          lastReport: state.lastReport,
+          lastObject: state.lastObject
         };
       })
     };
@@ -399,6 +418,8 @@ export class MotionDetector {
     } catch { return `Camera ${channel}`; }
   }
 
+  // Retourne true si le rapport warn est parti (ou a été tenté), false si
+  // l'événement a été filtré par la détection d'objets en mode strict.
   async sendWarn(channel, pct, box = null) {
     const name = await this.cameraName(channel);
     const metadata = {
@@ -418,8 +439,44 @@ export class MotionDetector {
         this.logger.warn?.(`Mouvement caméra ${channel} : capture impossible (${error.message}), rapport sans photo`);
       }
     }
-    if (jpeg && this.annotate && box) {
-      try { jpeg = await this.annotateFn(jpeg, box); } catch { /* image d'origine conservée */ }
+    // V2 : analyse d'objets sur l'image de l'événement, avant envoi.
+    // Échec du modèle = repli V1, l'alerte part quand même.
+    let objectBox = null;
+    if (jpeg && this.objectDetector.enabled) {
+      const analysis = await this.objectDetector.detect(jpeg);
+      if (analysis) {
+        const {detections, wanted, inferenceMs} = analysis;
+        this.state(channel).lastObject = {
+          at: new Date(this.now()).toISOString(), inferenceMs,
+          objects: detections.map(d => ({class: d.class, label: d.label, confidence: d.confidence}))
+        };
+        metadata.data.objects = detections.map(d => ({
+          class: d.class, label: d.label, confidence: d.confidence, box: d.box
+        }));
+        metadata.data.inference_ms = inferenceMs;
+        if (wanted.length) {
+          const main = wanted[0];
+          const others = wanted.slice(1).map(d => d.label);
+          const feminine = ['person','car','motorcycle','truck','bus'].includes(main.class);
+          metadata.title = `${main.label[0].toUpperCase()}${main.label.slice(1)} détecté${feminine ? 'e' : ''} — ${name}`;
+          metadata.message = `${main.label} (confiance ${Math.round(main.confidence * 100)} %)` +
+            (others.length ? `, aussi : ${[...new Set(others)].join(', ')}` : '') +
+            ` · ${pct.toFixed(1)} % de l'image a changé`;
+          objectBox = main.box;
+        } else if (this.objectDetector.filter) {
+          this.logger.log?.(`Mouvement caméra ${channel} : aucun objet voulu détecté, alerte filtrée`);
+          return false;
+        } else {
+          metadata.message = `Objet non identifié · ${pct.toFixed(1)} % de l'image a changé`;
+        }
+      }
+    }
+    if (jpeg && this.annotate) {
+      try {
+        // Cadre de l'objet détecté si on en a un, sinon zone de mouvement.
+        jpeg = objectBox ? await this.annotateBoxFn(jpeg, objectBox)
+          : box ? await this.annotateFn(jpeg, box) : jpeg;
+      } catch { /* image d'origine conservée */ }
     }
     try {
       let response;
@@ -440,6 +497,7 @@ export class MotionDetector {
       this.recordReport(channel, 'warn', false, String(error.message || error).slice(0, 120), !!jpeg);
       this.logger.warn?.(`Mouvement caméra ${channel} : envoi du rapport impossible (${error.message})`);
     }
+    return true;
   }
 
   async sendOk(channel) {

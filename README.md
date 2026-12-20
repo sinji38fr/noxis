@@ -137,7 +137,7 @@ ARCADIA est responsable des permissions par utilisateur et par caméra ; son nav
 
 `FTP_PASV_ADDRESS` est l’adresse annoncée au client FTP pour sa connexion de données. Utiliser l’adresse LAN du serveur pour un client situé sur une autre machine. Les ports FTP doivent aussi être publiés sur une interface accessible à ce client ; le Compose par défaut reste lié à localhost.
 
-## Détection de changement (V1)
+## Détection de changement et d'objets (V1 + V2)
 
 Noxis peut surveiller le flux secondaire de chaque caméra (2 images/seconde en
 160×90 niveaux de gris) et signaler les mouvements à
@@ -159,7 +159,25 @@ environment:
   MOTION_SENSITIVITY: "1"    # % de pixels changés déclenchant l'alerte
   MOTION_COOLDOWN_S: "60"    # anti-spam et délai de retour au calme
   MOTION_ANNOTATE: "true"    # cadre rouge autour de la zone qui a bougé
+  MOTION_OBJECTS_ENABLED: "true"  # V2 : identifier ce qui bouge (CPU, local)
+  MOTION_OBJECT_CLASSES: ""       # vide = personne,voiture,vélo,moto,camion,bus,chien,chat
+  MOTION_OBJECT_MIN_CONFIDENCE: "0.5"
+  MOTION_OBJECT_FILTER: "false"   # true = pas d'alerte sans objet voulu
 ```
+
+Avec `MOTION_OBJECTS_ENABLED=true`, l'image de l'événement est analysée
+localement par YOLOX-Tiny (Megvii, licence Apache-2.0, poids COCO
+téléchargés au build de l'image avec vérification d'intégrité, inférence
+CPU via ONNX Runtime, uniquement sur événement, jamais en continu). Le
+rapport nomme alors l'objet principal et sa confiance (« Personne détectée
+— Portail », confiance 92 %), `data.objects` contient toutes les détections
+(classe, confiance, boîte) et le cadre rouge entoure l'objet détecté plutôt
+que la zone de mouvement. Si aucun objet voulu n'est reconnu, l'alerte part
+quand même avec « Objet non identifié », sauf si `MOTION_OBJECT_FILTER=true`
+(filtrage strict). Si le modèle échoue, repli automatique sur l'alerte
+mouvement V1 : aucune alerte n'est perdue. L'état du modèle (chargé ou non,
+dernier objet, erreur) est visible dans le panneau de la page Direct et
+dans `GET /api/motion`.
 
 L'état de la détection (activée ou non, scan en cours par caméra, dernier
 mouvement, dernier rapport envoyé) est visible sur la page Direct de
@@ -171,5 +189,5 @@ globale de l'image (jour/nuit infrarouge) est ignorée, et le cadre rouge
 n'est pas dessiné si la zone couvre presque toute l'image. Limites V1 :
 pleine image, pas de zones de détection, image jointe en 640 px de large
 (résolution du tampon, pas celle du flux principal), pas de reconnaissance
-d'objets ou de personnes — ce sont les versions suivantes. Aucun jeton n'est
+de personnes connues — c'est la version suivante. Aucun jeton n'est
 envoyé : l'API de rapport est pensée pour le réseau local.

@@ -39,6 +39,11 @@ services:
       MOTION_SENSITIVITY: ${MOTION_SENSITIVITY:-1}
       MOTION_COOLDOWN_S: ${MOTION_COOLDOWN_S:-60}
       MOTION_ANNOTATE: ${MOTION_ANNOTATE:-true}
+      # Détection d'objets locale (CPU), désactivée par défaut
+      MOTION_OBJECTS_ENABLED: ${MOTION_OBJECTS_ENABLED:-false}
+      MOTION_OBJECT_CLASSES: ${MOTION_OBJECT_CLASSES:-}
+      MOTION_OBJECT_MIN_CONFIDENCE: ${MOTION_OBJECT_MIN_CONFIDENCE:-0.5}
+      MOTION_OBJECT_FILTER: ${MOTION_OBJECT_FILTER:-false}
     volumes:
       - noxis-data:/data
     read_only: true

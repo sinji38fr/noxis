@@ -31,7 +31,12 @@ export const config={
  motionChannels:motionChannels(process.env.MOTION_CHANNELS||''),
  motionSensitivity:Math.min(100,Math.max(0.1,Number(process.env.MOTION_SENSITIVITY)||1)),
  motionCooldownS:Math.min(3600,Math.max(5,Number(process.env.MOTION_COOLDOWN_S)||60)),
- motionAnnotate:process.env.MOTION_ANNOTATE!=='false',...uri
+ motionAnnotate:process.env.MOTION_ANNOTATE!=='false',
+ motionObjectsEnabled:process.env.MOTION_OBJECTS_ENABLED==='true',
+ motionObjectClasses:(process.env.MOTION_OBJECT_CLASSES||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),
+ motionObjectMinConfidence:Math.min(0.95,Math.max(0.05,Number(process.env.MOTION_OBJECT_MIN_CONFIDENCE)||0.5)),
+ motionObjectFilter:process.env.MOTION_OBJECT_FILTER==='true',
+ motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',...uri
 };
 export async function credentials(){return {username:process.env.NVR_USERNAME||'',password:process.env.NVR_PASSWORD_FILE?(await readFile(process.env.NVR_PASSWORD_FILE,'utf8')).replace(/[\r\n]+$/,''):(process.env.NVR_PASSWORD||'')};}
 export const configured=()=>!!process.env.NVR_USERNAME&&!!(process.env.NVR_PASSWORD||process.env.NVR_PASSWORD_FILE);
