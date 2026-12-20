@@ -231,7 +231,11 @@ export class SnowdropClient {
       .map(image => ({
         file: image.file,
         size: Number.isFinite(Number(image.size)) ? Number(image.size) : null,
-        modified_at: clean(image.modified_at, 60) || null
+        modified_at: clean(image.modified_at, 60) || null,
+        // true = recadrage mémorisé, false = image entière sans
+        // détection, null = ancienne référence pleine image.
+        cropped: image.cropped === true ? true
+          : image.cropped === false ? false : null
       }));
     return {slug: validEntitySlug(payload?.slug) ? payload.slug : slug, images};
   }
@@ -272,7 +276,7 @@ export class SnowdropClient {
   // multipart champ image ; name/kind seulement pour une nouvelle entité
   // (Snowdrop ne réécrit pas entity.json d'une entité existante).
   // Retourne l'entité renvoyée par Snowdrop ; lève en cas d'échec.
-  async enroll(slug, jpeg, {name = '', kind = ''} = {}) {
+  async enroll(slug, jpeg, {name = '', kind = '', box = null, label = ''} = {}) {
     if (!this.enabled) throw new Error('Snowdrop non configurée (SNOWDROP_URL vide ou off)');
     if (!validEntitySlug(slug)) throw new Error('Nom d’entité invalide');
     if (!jpeg?.length) throw new Error('Image absente');
@@ -280,6 +284,23 @@ export class SnowdropClient {
     form.append('image', new Blob([jpeg], {type: 'image/jpeg'}), 'evenement.jpg');
     if (name) form.append('name', clean(name, 120));
     if (kind) form.append('kind', clean(kind, 60));
+    // Boîte de l'objet de l'événement : Snowdrop recadre dessus avant
+    // de mémoriser, la référence n'est pas l'image complète.
+    // Boîte noxis {x,y,width,height} ou [x1,y1,x2,y2] : Snowdrop
+    // attend [x1,y1,x2,y2] en pixels de l'image envoyée.
+    const corners = Array.isArray(box) && box.length === 4
+        && box.every(v => Number.isFinite(Number(v)))
+      ? box.map(Number)
+      : box && [box.x, box.y, box.width, box.height]
+          .every(v => Number.isFinite(Number(v)))
+        ? [Number(box.x), Number(box.y),
+           Number(box.x) + Number(box.width),
+           Number(box.y) + Number(box.height)]
+        : null;
+    if (corners) {
+      form.append('box', JSON.stringify(corners));
+      if (label) form.append('label', clean(label, 40));
+    }
     let response;
     try {
       response = await this.fetchImpl(`${this.url}/known/${encodeURIComponent(slug)}`, {
@@ -302,7 +323,8 @@ export class SnowdropClient {
       name: clean(entity.name, 120) || clean(name, 120) || slug,
       kind: clean(entity.kind, 60) || clean(kind, 60) || 'entité',
       references: Number.isFinite(Number(entity.references)) ? Number(entity.references) : null,
-      added: Number.isFinite(Number(payload?.added)) ? Number(payload.added) : 1
+      added: Number.isFinite(Number(payload?.added)) ? Number(payload.added) : 1,
+      cropped: Number.isFinite(Number(payload?.cropped)) ? Number(payload.cropped) : null
     };
   }
 }
