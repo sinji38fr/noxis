@@ -192,3 +192,14 @@ test('web: snowdrop off explains itself, enroll refused, events still listed', a
 });
 
 test.after(() => exportsManager.close());
+
+test('snowdrop client: enroll sends event box for cropping', async () => {
+  const {server, seen, url} = await fakeSnowdrop();
+  try {
+    const client = new SnowdropClient({url, timeoutMs: 2000, logger: silent});
+    await client.enroll('olivier', jpeg, {
+      box: {x: 100, y: 10, width: 60, height: 80}, label: 'person'});
+    assert.match(seen.posts[0].body, /name="box"\r\n\r\n\[100,10,160,90\]/);
+    assert.match(seen.posts[0].body, /name="label"\r\n\r\nperson/);
+  } finally { server.close(); }
+});
