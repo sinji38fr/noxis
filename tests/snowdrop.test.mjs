@@ -179,3 +179,19 @@ test('detector + snowdrop off: no call, no enrichment', async () => {
   assert.equal(metadata.data.snowdrop, undefined);
   assert.equal(detector.status().snowdrop.enabled, false);
 });
+
+test('detector: event kept for assisted enrollment, raw image and snowdrop verdict', async () => {
+  const {server, url} = await fakeSnowdrop('ok');
+  const reports = [];
+  try {
+    const detector = detectorWith(url, reports);
+    await triggerWarn(detector);
+    const events = await detector.events.list();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].camera, 'Portail');
+    assert.equal(events[0].known[0].name, 'Olivier');
+    assert.match(events[0].description, /portail/);
+    assert.equal(events[0].enrolled, null); // jamais d'auto-enrôlement
+    assert.ok((await detector.events.image(events[0].id)).length > 0);
+  } finally { server.close(); }
+});
