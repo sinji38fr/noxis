@@ -148,8 +148,12 @@ vient d'un tampon circulaire en mémoire des images couleur du même flux
 (640 px de large, quelques secondes) : elle montre la scène au moment du
 mouvement, même si quelque chose passe vite, et la zone qui a bougé y est
 entourée en rouge (`MOTION_ANNOTATE=false` pour désactiver le cadre). Si le
-tampon est vide, une capture immédiate prend le relais. Désactivée par
-défaut ; pour l'activer dans Compose :
+tampon est vide, une capture immédiate prend le relais. La détection de
+changement et la détection d'objets sont **activées par défaut** : aucune
+variable n'est nécessaire pour les allumer. Pour désactiver, mettre
+`MOTION_ENABLED=false` (détection complète) ou
+`MOTION_OBJECTS_ENABLED=false` (objets seulement, le changement reste
+surveillé) dans Compose, puis recréer le conteneur. Réglages possibles :
 
 ```yaml
 environment:
@@ -165,7 +169,7 @@ environment:
   MOTION_OBJECT_FILTER: "false"   # true = pas d'alerte sans objet voulu
 ```
 
-Avec `MOTION_OBJECTS_ENABLED=true`, l'image de l'événement est analysée
+Sauf si `MOTION_OBJECTS_ENABLED=false`, l'image de l'événement est analysée
 localement par YOLOX-Tiny (Megvii, licence Apache-2.0, poids COCO
 téléchargés au build de l'image avec vérification d'intégrité, inférence
 CPU via ONNX Runtime, uniquement sur événement, jamais en continu). Le

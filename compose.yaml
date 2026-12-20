@@ -32,15 +32,15 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       NOXIS_API_TOKEN: ${NOXIS_API_TOKEN:-}
       TZ: ${TZ:-Europe/Paris}
-      # Détection de changement vers monitoring (désactivée par défaut)
-      MOTION_ENABLED: ${MOTION_ENABLED:-false}
+      # Détection de changement vers monitoring (activée par défaut, MOTION_ENABLED=false pour désactiver)
+      MOTION_ENABLED: ${MOTION_ENABLED:-true}
       MONITOR_REPORT_URL: ${MONITOR_REPORT_URL:-http://monitoring:8080/monitoring/api/v1/report}
       MOTION_CHANNELS: ${MOTION_CHANNELS:-}
       MOTION_SENSITIVITY: ${MOTION_SENSITIVITY:-1}
       MOTION_COOLDOWN_S: ${MOTION_COOLDOWN_S:-60}
       MOTION_ANNOTATE: ${MOTION_ANNOTATE:-true}
-      # Détection d'objets locale (CPU), désactivée par défaut
-      MOTION_OBJECTS_ENABLED: ${MOTION_OBJECTS_ENABLED:-false}
+      # Détection d'objets locale (CPU), activée par défaut (MOTION_OBJECTS_ENABLED=false pour désactiver)
+      MOTION_OBJECTS_ENABLED: ${MOTION_OBJECTS_ENABLED:-true}
       MOTION_OBJECT_CLASSES: ${MOTION_OBJECT_CLASSES:-}
       MOTION_OBJECT_MIN_CONFIDENCE: ${MOTION_OBJECT_MIN_CONFIDENCE:-0.5}
       MOTION_OBJECT_FILTER: ${MOTION_OBJECT_FILTER:-false}
