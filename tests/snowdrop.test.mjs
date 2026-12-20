@@ -115,7 +115,15 @@ function detectorWith(snowdropUrl, reports) {
     frameSource: (channel, onFrame, signal) => new Promise(resolve =>
       signal.addEventListener('abort', resolve, {once: true})),
     snapshotFn: async () => ({jpeg}),
-    objectDetector: {enabled: false, status: () => ({enabled: false})},
+    objectDetector: {
+      enabled: true, filter: true,
+      detect: async () => {
+        const person = {class: 'person', label: 'personne', confidence: 0.9,
+          box: {x: 10, y: 20, width: 80, height: 200}};
+        return {detections: [person], wanted: [person], inferenceMs: 42};
+      },
+      status: () => ({enabled: true, loaded: true, classes: ['person'], filter: true})
+    },
     fetchImpl: async (url, options) => {
       if (String(url).includes('/analyze')) return fetch(url, options); // vrai faux serveur
       reports.push({url, options});
@@ -167,7 +175,7 @@ test('detector + snowdrop down: warn unchanged, error visible in status', async 
   await triggerWarn(detector);
   assert.equal(reports.length, 1); // l'alerte part quand même
   const metadata = JSON.parse(reports[0].options.body.get('metadata'));
-  assert.match(metadata.title, /Mouvement détecté — Portail/);
+  assert.match(metadata.title, /Personne détectée — Portail/); // inchangé sans Snowdrop
   assert.equal(metadata.data.snowdrop, undefined);
   const status = detector.status();
   assert.equal(status.channels[0].lastSnowdrop.ok, false);
