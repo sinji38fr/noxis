@@ -495,16 +495,37 @@ export class MotionDetector {
         metadata.data.snowdrop = {
           description: analysis.description,
           known: analysis.known,
+          known_status: analysis.known_status,
+          unknown_persons: analysis.unknown_persons,
+          known_candidates: analysis.known_candidates,
           tags: analysis.tags,
           timings_ms: analysis.timings_ms,
           ...(analysis.warnings.length ? {warnings: analysis.warnings} : {})
         };
         const knownNames = analysis.known.map(k => k.name);
-        if (knownNames.length) {
+        // Personne détectée mais aucune entité ne passe seuil et marge
+        // chez Snowdrop : explicitement inconnue, jamais le nom le plus
+        // proche. Repli anciennes versions : personne détectée localement
+        // et aucun connu renvoyé = inconnue aussi.
+        const unknownPersons = analysis.unknown_persons > 0
+          || ['unknown', 'uncertain'].includes(analysis.known_status)
+          || (!knownNames.length && mainObject?.class === 'person');
+        if (knownNames.length && unknownPersons) {
+          metadata.title = `${knownNames.join(', ')}, personne inconnue — ${name}`;
+        } else if (knownNames.length) {
           metadata.title = `${knownNames.join(', ')} — ${name}`;
+        } else if (unknownPersons) {
+          metadata.title = `Personne inconnue — ${name}`;
         }
         const parts = [];
         if (knownNames.length) parts.push(`Reconnu : ${knownNames.join(', ')}`);
+        if (unknownPersons) {
+          const uncertain = (analysis.known_candidates || [])
+            .filter(c => c.uncertain).map(c => c.name);
+          parts.push(uncertain.length
+            ? `Personne inconnue (incertitude entre ${uncertain.join(' et ')})`
+            : 'Personne inconnue');
+        }
         if (analysis.description) parts.push(analysis.description);
         if (parts.length) metadata.message = `${parts.join(' · ')} · ${metadata.message}`;
       }
@@ -517,7 +538,9 @@ export class MotionDetector {
         changedPct: Math.round(pct * 10) / 10,
         object: mainObject,
         snowdrop: snowdropAnalysis
-          ? {known: snowdropAnalysis.known, description: snowdropAnalysis.description}
+          ? {known: snowdropAnalysis.known, description: snowdropAnalysis.description,
+             known_status: snowdropAnalysis.known_status,
+             unknown_persons: snowdropAnalysis.unknown_persons}
           : null,
         jpeg
       });
