@@ -167,6 +167,8 @@ environment:
   MOTION_OBJECT_CLASSES: ""       # vide = personne,voiture,vélo,moto,camion,bus,chien,chat
   MOTION_OBJECT_MIN_CONFIDENCE: "0.5"
   MOTION_OBJECT_FILTER: "false"   # true = pas d'alerte sans objet voulu
+  SNOWDROP_URL: http://snowdrop:8790  # vide ou "off" = désactivé
+  SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
 
 Sauf si `MOTION_OBJECTS_ENABLED=false`, l'image de l'événement est analysée
@@ -183,6 +185,22 @@ mouvement V1 : aucune alerte n'est perdue. L'état du modèle (chargé ou non,
 dernier objet, erreur) est visible dans le panneau de la page Direct et
 dans `GET /api/motion`.
 
+Si [Snowdrop](https://github.com/sinji38fr/snowdrop), le service local
+d'analyse d'images, est joignable, l'image de l'événement (non annotée)
+lui est aussi envoyée avant le rapport : l'alerte nomme alors l'entité
+connue reconnue (« Olivier — Portail ») et inclut sa description libre,
+avec `data.snowdrop` (description, entités, tags, temps d'analyse) dans le
+rapport. Par défaut, noxis cherche Snowdrop à `http://snowdrop:8790`, ce qui ne
+marche que si les deux conteneurs partagent le même réseau Docker. **Si
+Snowdrop tourne sur un autre serveur que noxis — le cas habituel, Snowdrop
+sur le serveur GPU — il faut régler `SNOWDROP_URL` sur l'adresse LAN de ce
+serveur**, par exemple `SNOWDROP_URL=http://192.168.1.50:8790` (adresse
+fixe ou nom DNS local du serveur GPU, port 8790 publié par son compose).
+Vide ou `off` désactive l'appel. Snowdrop absent, en erreur ou trop lent
+(`SNOWDROP_TIMEOUT_S`, 10 s par défaut) ne bloque ni ne perd jamais
+l'alerte : le rapport part comme avant, et l'erreur est visible dans le
+panneau de détection et `GET /api/motion` (`snowdrop`, `lastSnowdrop`).
+
 L'état de la détection (activée ou non, scan en cours par caméra, dernier
 mouvement, dernier rapport envoyé) est visible sur la page Direct de
 l'interface web et via `GET /api/motion` (authentifié comme le reste de
@@ -192,6 +210,6 @@ Le mouvement doit être confirmé sur deux images consécutives ; une bascule
 globale de l'image (jour/nuit infrarouge) est ignorée, et le cadre rouge
 n'est pas dessiné si la zone couvre presque toute l'image. Limites V1 :
 pleine image, pas de zones de détection, image jointe en 640 px de large
-(résolution du tampon, pas celle du flux principal), pas de reconnaissance
-de personnes connues — c'est la version suivante. Aucun jeton n'est
+(résolution du tampon, pas celle du flux principal). La reconnaissance
+d'entités connues passe par Snowdrop (ci-dessus), pas par noxis lui-même. Aucun jeton n'est
 envoyé : l'API de rapport est pensée pour le réseau local.
