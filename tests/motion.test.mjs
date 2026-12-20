@@ -23,7 +23,7 @@ test('diff: a moved block reports its share of the image', () => {
   assert.ok(Math.abs(pct - 10) < 0.01, `expected ~10%, got ${pct}`);
 });
 
-function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource, snapshotFn, annotate, annotateFn} = {}) {
+function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource, snapshotFn, annotate, annotateFn, snowdropUrl = ''} = {}) {
   const reports = [];
   let emit = null;
   const detector = new MotionDetector({
@@ -38,7 +38,7 @@ function harness({enabled = true, cooldownMs = 40, fetchImpl, frameSource, snaps
       signal.addEventListener('abort', resolve, {once: true});
     })),
     snapshotFn: snapshotFn || (async () => ({jpeg: Buffer.from([255, 216, 255, 217])})),
-    annotate, annotateFn,
+    annotate, annotateFn, snowdropUrl,
     fetchImpl: fetchImpl || (async (url, options) => { reports.push({url, options}); return {ok: true, status: 202}; }),
     nameProvider: async () => [{channel: 2, name: 'Portail'}],
     logger: {log() {}, warn() {}}
