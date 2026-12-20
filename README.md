@@ -25,7 +25,7 @@ PUBLIC_URL=https://maison.example/noxis/
 BASE_PATH=/noxis
 ```
 
-Le préfixe peut aussi être déduit de `PUBLIC_URL`. Laisser les deux valeurs vides pour un accès direct à la racine. Les ressources, API, cookies, fichiers et flux utilisent tous ce préfixe. Avec un reverse proxy, **conserver le préfixe dans la requête transmise** : Noxis gère lui-même `/noxis/`. Le contrôle de santé Docker s’adapte au préfixe. Exemple Nginx :
+Le préfixe peut aussi être déduit de `PUBLIC_URL`. Laisser les deux valeurs vides pour un accès direct à la racine. Avec un préfixe, `GET /` répond `302` vers `<préfixe>/` : un contrôle HTTP (monitoring) découvre ainsi le préfixe, puis le nom et la version de l'application en JSON sur `<préfixe>/health` (même réponse sur `<préfixe>/healthz`). Sans préfixe, l'interface reste à la racine et l'identité est aussi annoncée sur `/noxis/health`. Les ressources, API, cookies, fichiers et flux utilisent tous ce préfixe. Avec un reverse proxy, **conserver le préfixe dans la requête transmise** : Noxis gère lui-même `/noxis/`. Le contrôle de santé Docker s’adapte au préfixe. Exemple Nginx :
 
 ```nginx
 location /noxis/ {

@@ -10,7 +10,7 @@ import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {config,configured,credentials,virtualDates,failure} from './config.mjs';
+import {config,configured,credentials,virtualDates,failure,appIdentity} from './config.mjs';
 import {NvrClient} from './nvr.mjs';
 import {ExportManager} from './jobs.mjs';
 import {captureReplay} from './replay.mjs';
@@ -47,10 +47,17 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
   try{
    if(!hostAllowed(req.headers.host,config.allowedHosts,publicAddress?.hostname))throw failure('Host not allowed. Configure ALLOWED_HOSTS.',403,'HOST');
    const url=new URL(req.url,'http://'+req.headers.host);
+   // Préfixe configuré : la racine redirige vers l'application préfixée,
+   // pour qu'un contrôle HTTP sur / découvre le préfixe (et l'identité via
+   // <préfixe>/health). Sans préfixe, l'interface reste servie à la racine.
+   if(basePath&&req.method==='GET'&&url.pathname==='/'){res.writeHead(302,{Location:basePath+'/'+url.search});return res.end();}
    if(basePath&&url.pathname===basePath&&req.method==='GET'){res.writeHead(308,{Location:basePath+'/'+url.search});return res.end();}
    if(basePath){if(!url.pathname.startsWith(basePath+'/'))throw failure('Not found.',404,'NOT_FOUND');url.pathname=url.pathname.slice(basePath.length);}
    if(req.method==='GET'&&url.pathname==='/openapi.json')return json(200,openapi(basePath));
-   if(req.method==='GET'&&url.pathname==='/healthz')return json(200,{ok:true,name:'Noxis',version:'1.2.1'});
+   if(req.method==='GET'&&['/health','/healthz'].includes(url.pathname))return json(200,appIdentity);
+   // Sans préfixe configuré, l'identité reste découvrable sous /noxis/health
+   // sans déplacer l'interface servie à la racine.
+   if(!basePath&&req.method==='GET'&&['/noxis/health','/noxis/healthz'].includes(url.pathname))return json(200,appIdentity);
    if(req.method==='GET'&&['/','/app.js','/style.css'].includes(url.pathname)){const file=url.pathname==='/'?'index.html':url.pathname.slice(1);res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');let content=await readFile(path.join(root,file),'utf8');if(file==='index.html')content=content.replace('<head>',`<head><meta name="noxis-base" content="${basePath}">`).replace('href="/"',`href="${basePath}/"`).replace('href="/style.css"',`href="${basePath}/style.css"`).replace('src="/app.js"',`src="${basePath}/app.js"`);return res.end(content);}
    if(req.method==='GET'&&url.pathname==='/api/config')return json(200,{configured:configured(),channels:config.channels,host:config.host,archiveDays:config.archiveDays,dates:virtualDates(),ftpEnabled:process.env.FTP_ENABLED==='true',basePath,publicUrl});
    const apiToken=tokenMatches(req.headers.authorization);const monitorToken=!!config.monitorToken&&typeof req.headers.authorization==='string'&&req.headers.authorization.length===('Bearer '+config.monitorToken).length&&timingSafeEqual(Buffer.from(req.headers.authorization),Buffer.from('Bearer '+config.monitorToken));

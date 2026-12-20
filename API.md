@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:8787`. JSON uses stable English field names.
 
-With `BASE_PATH=/noxis`, the base URL is `http://localhost:8787/noxis`; every route below is relative to it. / Avec un préfixe configuré, ajouter celui-ci à toutes les routes.
+With `BASE_PATH=/noxis`, the base URL is `http://localhost:8787/noxis`; every route below is relative to it, and `GET /` answers `302` to `/noxis/` so an HTTP monitor discovers the prefix, then the identity at `/noxis/health`. Without a prefix the UI stays at `/` and the identity is also available at `/noxis/health`. / Avec un préfixe configuré, ajouter celui-ci à toutes les routes ; `GET /` répond `302` vers `/noxis/` pour qu'un contrôle HTTP découvre le préfixe, puis l'identité sur `/noxis/health`. Sans préfixe, l'interface reste à la racine et l'identité est aussi sur `/noxis/health`.
 
 For external clients, configure `NOXIS_API_TOKEN` and send `Authorization: Bearer YOUR_TOKEN`. NVR credentials stay in Docker. Browser requests instead use an HTTP-only session cookie; state-changing requests must send the exact `Origin` and `X-Noxis-Client: 1` headers. No CORS access is enabled.
 
@@ -10,7 +10,8 @@ Pour un client externe, configurer `NOXIS_API_TOKEN` puis transmettre ce jeton d
 
 | Method | Path | Result / Résultat |
 |---|---|---|
-| GET | `/healthz` | Application health; no NVR connection / santé du service |
+| GET | `/health` | Application identity JSON (`name`, `version`) and health; no NVR connection / identité et santé du service |
+| GET | `/healthz` | Same identity JSON / même identité JSON |
 | GET | `/api/config` | Public runtime settings, no secrets / configuration sans secrets |
 | POST | `/api/session` | Browser session. `{}` with Docker credentials; otherwise `{username,password}` |
 | GET | `/api/session` | Current authenticated session / session courante |

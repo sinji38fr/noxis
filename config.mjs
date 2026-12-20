@@ -1,4 +1,10 @@
 import {readFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
+// Version publiée : fichier VERSION à la racine du dépôt, copié dans l'image
+// (le workflow l'incrémente avant le build). Repli si absent en développement.
+export const appVersion=(()=>{try{const v=readFileSync(new URL('./VERSION',import.meta.url),'utf8').trim();return /^\d+\.\d+\.\d+$/.test(v)?v:'0.0.0';}catch{return '0.0.0';}})();
+// Identité annoncée aux outils de supervision (monitoring) : nom + version.
+export const appIdentity={ok:true,name:'Noxis',app:'noxis',version:appVersion};
 export function deploymentUri(baseInput='',publicInput=''){
  const publicUrl=publicInput?new URL(publicInput):null;
  if(publicUrl&&(!['http:','https:'].includes(publicUrl.protocol)||publicUrl.username||publicUrl.password||publicUrl.search||publicUrl.hash))throw new Error('Invalid PUBLIC_URL');
