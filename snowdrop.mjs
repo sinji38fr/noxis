@@ -6,6 +6,24 @@
 const clean = (value, max = 500) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
 
+// Slug d'entité : nom du dossier chez Snowdrop. Même règle que côté
+// Snowdrop (slug_ok), pour rejeter toute traversée de répertoire avant
+// même l'appel.
+export const ENTITY_SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+export const ENTITY_KINDS = ['personne', 'véhicule', 'animal', 'autre'];
+
+export function slugifyEntityName(name) {
+  const slug = String(name ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '');
+  return ENTITY_SLUG.test(slug) && !slug.includes('..') ? slug : '';
+}
+
+export function validEntitySlug(slug) {
+  return typeof slug === 'string' && ENTITY_SLUG.test(slug) && !slug.includes('..');
+}
+
 export function normalizeSnowdropUrl(input) {
   const raw = String(input ?? '').trim();
   if (!raw || ['off', 'false', 'no', 'none'].includes(raw.toLowerCase())) return '';
@@ -97,5 +115,69 @@ export class SnowdropClient {
       this.logger.warn?.(`Snowdrop injoignable ou en erreur (${message}), alerte sans enrichissement`);
       return null;
     }
+  }
+
+  // Entités connues de Snowdrop : [{slug, name, kind, references, ready}].
+  // Lève en cas d'échec : l'appelant affiche l'erreur, l'événement reste.
+  async listKnown() {
+    if (!this.enabled) throw new Error('Snowdrop non configurée (SNOWDROP_URL vide ou off)');
+    const response = await this.fetchImpl(`${this.url}/known`, {
+      signal: AbortSignal.timeout(this.timeoutMs)
+    });
+    if (!response.ok) throw new Error(`Snowdrop : HTTP ${response.status}`);
+    const payload = await response.json();
+    const list = Array.isArray(payload?.known) ? payload.known : [];
+    return list
+      .filter(e => e && clean(e.name, 120))
+      .slice(0, 200)
+      .map(e => ({
+        // Anciennes versions de Snowdrop sans slug : on retombe sur le nom
+        // slugifié, ce qui reste correct si le dossier porte ce nom.
+        slug: validEntitySlug(e.slug) ? e.slug : slugifyEntityName(e.name),
+        name: clean(e.name, 120),
+        kind: clean(e.kind, 60) || 'entité',
+        references: Number.isFinite(Number(e.references)) ? Number(e.references) : 0,
+        ready: e.ready !== false
+      }))
+      .filter(e => e.slug);
+  }
+
+  // Enrôle une image comme photo de référence d'une entité, après
+  // confirmation humaine dans la page noxis. POST {url}/known/<slug>,
+  // multipart champ image ; name/kind seulement pour une nouvelle entité
+  // (Snowdrop ne réécrit pas entity.json d'une entité existante).
+  // Retourne l'entité renvoyée par Snowdrop ; lève en cas d'échec.
+  async enroll(slug, jpeg, {name = '', kind = ''} = {}) {
+    if (!this.enabled) throw new Error('Snowdrop non configurée (SNOWDROP_URL vide ou off)');
+    if (!validEntitySlug(slug)) throw new Error('Nom d’entité invalide');
+    if (!jpeg?.length) throw new Error('Image absente');
+    const form = new FormData();
+    form.append('image', new Blob([jpeg], {type: 'image/jpeg'}), 'evenement.jpg');
+    if (name) form.append('name', clean(name, 120));
+    if (kind) form.append('kind', clean(kind, 60));
+    let response;
+    try {
+      response = await this.fetchImpl(`${this.url}/known/${encodeURIComponent(slug)}`, {
+        method: 'POST', body: form, signal: AbortSignal.timeout(this.timeoutMs)
+      });
+    } catch (error) {
+      const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? `Snowdrop : timeout après ${Math.round(this.timeoutMs / 1000)} s`
+        : `Snowdrop injoignable (${String(error.message || error).slice(0, 160)})`;
+      throw new Error(message);
+    }
+    let payload = null;
+    try { payload = await response.json(); } catch { /* réponse non JSON */ }
+    if (!response.ok) {
+      throw new Error(`Snowdrop : ${clean(payload?.error, 200) || `HTTP ${response.status}`}`);
+    }
+    const entity = payload?.entity && typeof payload.entity === 'object' ? payload.entity : {};
+    return {
+      slug: validEntitySlug(entity.slug) ? entity.slug : slug,
+      name: clean(entity.name, 120) || clean(name, 120) || slug,
+      kind: clean(entity.kind, 60) || clean(kind, 60) || 'entité',
+      references: Number.isFinite(Number(entity.references)) ? Number(entity.references) : null,
+      added: Number.isFinite(Number(payload?.added)) ? Number(payload.added) : 1
+    };
   }
 }
