@@ -131,6 +131,7 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
      return json(200,{ok:true});
     }
     if(req.method==='POST'&&eventMatch[2]==='enroll'){
+     if(!event.object?.box)throw failure('Événement sans zone détectée : enrôlement refusé.',409,'NO_OBJECT_BOX');
      if(event.enrolled)throw failure('Événement déjà enrôlé.',409,'ALREADY_ENROLLED');
      if(!motion.snowdrop.enabled)throw failure('Snowdrop non configurée (SNOWDROP_URL vide ou off).',503,'SNOWDROP_OFF');
      // Entité existante : slug explicite. Nouvelle entité : nom libre
