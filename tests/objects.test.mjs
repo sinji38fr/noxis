@@ -121,13 +121,15 @@ test('intégration: alerte enrichie avec l’objet détecté', async () => {
   await h.detector.stop();
 });
 
-test('intégration: aucun objet voulu, alerte quand même par défaut', async () => {
-  const h = harness(fakeDetector({detections: []}));
+test('intégration: filtrage désactivé, alerte quand même mais aucun événement enrôlable sans zone', async () => {
+  const h = harness(fakeDetector({detections: [], filter: false}));
   h.detector.start();
   await trigger(h);
   assert.equal(h.reports.length, 1);
   const metadata = JSON.parse(h.reports[0].body.get('metadata'));
   assert.match(metadata.message, /Objet non identifié/);
+  // Sans boîte détectée : jamais proposé dans les événements récents.
+  assert.deepEqual(await h.detector.events.list(), []);
   await h.detector.stop();
 });
 
@@ -136,6 +138,7 @@ test('intégration: filtre strict, aucun objet voulu = pas d’alerte ni de ok',
   h.detector.start();
   await trigger(h);
   assert.equal(h.reports.length, 0);
+  assert.deepEqual(await h.detector.events.list(), []); // ni événement récent
   await new Promise(r => setTimeout(r, 90));
   assert.equal(h.reports.length, 0); // pas de ok orphelin
   await h.detector.stop();
@@ -148,6 +151,7 @@ test('intégration: échec du modèle = repli V1, alerte envoyée', async () => 
   assert.equal(h.reports.length, 1);
   const metadata = JSON.parse(h.reports[0].body.get('metadata'));
   assert.match(metadata.title, /Mouvement détecté/);
+  assert.deepEqual(await h.detector.events.list(), []); // pas de zone, pas d'enrôlement
   await h.detector.stop();
 });
 
