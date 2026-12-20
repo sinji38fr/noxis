@@ -50,7 +50,7 @@ export const config={
  motionObjectsEnabled:process.env.MOTION_OBJECTS_ENABLED!=='false',
  motionObjectClasses:(process.env.MOTION_OBJECT_CLASSES||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean),
  motionObjectMinConfidence:Math.min(0.95,Math.max(0.05,Number(process.env.MOTION_OBJECT_MIN_CONFIDENCE)||0.5)),
- motionObjectFilter:process.env.MOTION_OBJECT_FILTER==='true',
+ motionObjectFilter:process.env.MOTION_OBJECT_FILTER!=='false',
  motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',
  snowdropUrl:snowdropUrl(process.env.SNOWDROP_URL),
  snowdropTimeoutS:Math.min(60,Math.max(1,Number(process.env.SNOWDROP_TIMEOUT_S)||10)),...uri
