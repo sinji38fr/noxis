@@ -14,6 +14,14 @@ import {config} from './config.mjs';
 // redémarrages ; sinon tout reste en mémoire.
 
 export const MAX_EVENTS = 20;
+
+// Un événement n'est enrôlable que s'il porte la boîte de l'objet détecté :
+// sans zone, l'image entière et son décor pollueraient les références.
+export function hasObjectBox(event) {
+  const box = event?.object?.box;
+  return !!box && [box.x, box.y, box.width, box.height]
+    .every(v => Number.isFinite(v)) && box.width > 0 && box.height > 0;
+}
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export class EventStore {
@@ -38,8 +46,10 @@ export class EventStore {
           const raw = await readFile(path.join(this.dir, 'index.json'), 'utf8');
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
-            this.events = list.filter(e => e && /^[a-f0-9]{16}$/.test(e.id || ''))
-              .slice(0, this.maxEvents);
+            // Les anciens événements sans zone détectée ne sont plus
+            // proposés à l'enrôlement : écartés dès le chargement.
+            this.events = list.filter(e => e && /^[a-f0-9]{16}$/.test(e.id || '')
+              && hasObjectBox(e)).slice(0, this.maxEvents);
           }
         } catch (error) {
           if (error.code !== 'ENOENT') {
@@ -73,10 +83,13 @@ export class EventStore {
   }
 
   // Enregistre un événement. Retourne l'événement public, ou null si
-  // l'image est absente/trop grosse. Ne lève jamais : l'alerte prime.
+  // l'image est absente/trop grosse ou si aucune zone d'objet n'a été
+  // détectée (jamais d'événement enrôlable sans boîte). Ne lève jamais :
+  // l'alerte prime.
   async add({channel, camera, changedPct = null, object = null, snowdrop = null, jpeg} = {}) {
     try {
       if (!jpeg?.length || jpeg.length > MAX_IMAGE_BYTES) return null;
+      if (!hasObjectBox({object})) return null;
       await this.load();
       const event = {
         id: randomBytes(8).toString('hex'),
@@ -113,12 +126,12 @@ export class EventStore {
 
   async list() {
     await this.load();
-    return this.events.map(e => this.view(e));
+    return this.events.filter(hasObjectBox).map(e => this.view(e));
   }
 
   async get(id) {
     await this.load();
-    return this.events.find(e => e.id === id) || null;
+    return this.events.find(e => e.id === id && hasObjectBox(e)) || null;
   }
 
   async image(id) {
