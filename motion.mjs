@@ -6,13 +6,16 @@ import {takeSnapshot} from './snapshot.mjs';
 import {ObjectDetector, parseObjectClasses} from './objects.mjs';
 import {SnowdropClient} from './snowdrop.mjs';
 import {EventStore} from './events.mjs';
+import {ZoneStore} from './zones.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
 // flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
 // vient d'un tampon circulaire de JPEG couleur du même flux (640 px de large,
 // 2 images/seconde, quelques secondes en mémoire) : c'est la scène au moment
 // du mouvement, pas une capture prise après coup. La zone qui a bougé y est
-// entourée en rouge. Pleine image, pas de zones ; aucun jeton (réseau local).
+// entourée en rouge. Des zones de détection par caméra peuvent restreindre
+// la recherche de différences (voir zones.mjs) ; sans zone active, pleine
+// image comme avant. Aucun jeton (réseau local).
 
 export const FRAME_WIDTH = 160;
 export const FRAME_HEIGHT = 90;
@@ -53,6 +56,56 @@ export function changedBox(previous, current, threshold = PIXEL_THRESHOLD,
   if (!changed) return null;
   return {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1,
     pct: (changed / current.length) * 100};
+}
+
+// Comme changedBox, mais restreint aux zones actives (coordonnées relatives
+// 0..1). Le pourcentage est rapporté à la surface couverte par l'union des
+// zones, pas à l'image entière : une petite zone garde une sensibilité
+// comparable. Retourne aussi la zone ayant le plus de pixels changés, pour
+// nommer celle qui a déclenché. Sans zone active, équivalent à changedBox.
+export function changedBoxInZones(previous, current, zones,
+    threshold = PIXEL_THRESHOLD, width = FRAME_WIDTH, height = FRAME_HEIGHT) {
+  const active = (zones || []).filter(z => z && z.enabled !== false);
+  if (!active.length) {
+    const box = changedBox(previous, current, threshold, width, height);
+    return box ? {...box, zone: null} : null;
+  }
+  if (!previous || !current || previous.length !== current.length || !current.length) return null;
+  // Rectangles en pixels de la frame grise, bornés à l'image.
+  const rects = active.map(zone => {
+    const x0 = Math.max(0, Math.floor(zone.x * width));
+    const y0 = Math.max(0, Math.floor(zone.y * height));
+    const x1 = Math.min(width, Math.ceil((zone.x + zone.width) * width));
+    const y1 = Math.min(height, Math.ceil((zone.y + zone.height) * height));
+    return {zone, x0, y0, x1, y1, changed: 0};
+  }).filter(r => r.x1 > r.x0 && r.y1 > r.y0);
+  if (!rects.length) return null;
+  let minX = width, minY = height, maxX = -1, maxY = -1, changed = 0, area = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let inside = false;
+      for (const r of rects) {
+        if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) { inside = true; break; }
+      }
+      if (!inside) continue;
+      area++;
+      const i = y * width + x;
+      if (Math.abs(current[i] - previous[i]) <= threshold) continue;
+      changed++;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (const r of rects) {
+        if (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1) r.changed++;
+      }
+    }
+  }
+  if (!changed || !area) return null;
+  const main = rects.reduce((best, r) => r.changed > (best?.changed || 0) ? r : best, null);
+  return {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1,
+    pct: (changed / area) * 100,
+    zone: main && main.changed ? {id: main.zone.id, name: main.zone.name || ''} : null};
 }
 
 export function unionBox(a, b) {
@@ -218,6 +271,7 @@ export class MotionDetector {
     objectDetector,
     snowdrop,
     eventStore,
+    zoneStore,
     snowdropUrl = config.snowdropUrl,
     snowdropTimeoutMs = config.snowdropTimeoutS * 1000,
     reportUrl = config.monitorReportUrl,
@@ -245,6 +299,9 @@ export class MotionDetector {
     this.snowdrop = snowdrop || new SnowdropClient({url: snowdropUrl, timeoutMs: snowdropTimeoutMs, fetchImpl, logger});
     // Derniers événements pour l'enrôlement assisté depuis la page web.
     this.events = eventStore || new EventStore({logger, now});
+    // Zones de détection par caméra (rectangles définis dans l'interface).
+    this.zones = zoneStore || new ZoneStore({logger});
+    this.zones.load().catch(() => {});
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -261,7 +318,7 @@ export class MotionDetector {
 
   state(channel) {
     if (!this.states.has(channel)) {
-      this.states.set(channel, {previous: null, streak: 0, pendingBox: null, images: [], alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
+      this.states.set(channel, {previous: null, streak: 0, pendingBox: null, pendingZone: null, images: [], alerting: false, lastWarnAt: 0, lastMotionAt: 0, okTimer: null,
         scanning: false, lastFrameAt: 0, lastMotionPct: null, lastError: null, lastReport: null, lastObject: null, lastSnowdrop: null});
     }
     return this.states.get(channel);
@@ -285,7 +342,7 @@ export class MotionDetector {
     this.controller = null;
     this.loops = [];
     this.startedAt = null;
-    for (const state of this.states.values()) { state.scanning = false; state.images = []; state.pendingBox = null; }
+    for (const state of this.states.values()) { state.scanning = false; state.images = []; state.pendingBox = null; state.pendingZone = null; }
   }
 
   // Tampon circulaire borné des JPEG couleur récents du flux de détection.
@@ -329,6 +386,7 @@ export class MotionDetector {
         state.previous = null;
         state.streak = 0;
         state.pendingBox = null;
+        state.pendingZone = null;
       }
       if (!signal.aborted) {
         await sleep(backoff, signal);
@@ -344,13 +402,14 @@ export class MotionDetector {
     if (jpeg) this.addImage(channel, jpeg);
     const current = Buffer.from(frame);
     if (!state.previous) { state.previous = current; return; }
-    const box = changedBox(state.previous, current);
+    const box = changedBoxInZones(state.previous, current, this.zones.activeZones(channel));
     const pct = box ? box.pct : 0;
     state.previous = current;
-    if (pct > GLOBAL_CHANGE_PCT) { state.streak = 0; state.pendingBox = null; return; } // bascule jour/nuit
-    if (pct <= this.sensitivity) { state.streak = 0; state.pendingBox = null; return; }
+    if (pct > GLOBAL_CHANGE_PCT) { state.streak = 0; state.pendingBox = null; state.pendingZone = null; return; } // bascule jour/nuit
+    if (pct <= this.sensitivity) { state.streak = 0; state.pendingBox = null; state.pendingZone = null; return; }
     state.streak++;
     state.pendingBox = unionBox(state.pendingBox, box);
+    if (box.zone) state.pendingZone = box.zone;
     state.lastMotionAt = this.now();
     state.lastMotionPct = Math.round(pct * 10) / 10;
     if (state.streak < 2) return; // confirmation sur 2 frames consécutives
@@ -359,8 +418,10 @@ export class MotionDetector {
     state.alerting = true;
     state.lastWarnAt = this.now();
     const motionBox = state.pendingBox;
+    const motionZone = state.pendingZone;
     state.pendingBox = null;
-    const sent = await this.sendWarn(channel, pct, motionBox);
+    state.pendingZone = null;
+    const sent = await this.sendWarn(channel, pct, motionBox, motionZone);
     if (sent) this.scheduleOk(channel); // après l'envoi : le ok ne doit jamais précéder le warn
     else { state.alerting = false; state.streak = 0; } // filtré (V2 strict) : pas d'épisode, cooldown conservé
   }
@@ -395,6 +456,7 @@ export class MotionDetector {
       objects: this.objectDetector.status(),
       snowdrop: this.snowdrop.status(),
       cooldownS: Math.round(this.cooldownMs / 1000),
+      zonesPersistent: this.zones.persistent,
       channels: this.channels.map(channel => {
         const state = this.state(channel);
         const frameAgeMs = state.lastFrameAt ? now - state.lastFrameAt : null;
@@ -416,7 +478,8 @@ export class MotionDetector {
           lastError: state.lastError,
           lastReport: state.lastReport,
           lastObject: state.lastObject,
-          lastSnowdrop: state.lastSnowdrop
+          lastSnowdrop: state.lastSnowdrop,
+          zones: this.zones.zones(channel)
         };
       })
     };
@@ -431,13 +494,16 @@ export class MotionDetector {
 
   // Retourne true si le rapport warn est parti (ou a été tenté), false si
   // l'événement a été filtré par la détection d'objets en mode strict.
-  async sendWarn(channel, pct, box = null) {
+  async sendWarn(channel, pct, box = null, zone = null) {
     const name = await this.cameraName(channel);
     const metadata = {
       server: 'noxis', check: `camera-${channel}`, status: 'warn',
       title: `Mouvement détecté — ${name}`,
-      message: `${pct.toFixed(1)} % de l'image a changé`,
-      data: {channel, changed_pct: Math.round(pct * 10) / 10}
+      message: zone
+        ? `${pct.toFixed(1)} % de la zone${zone.name ? ` « ${zone.name} »` : ''} a changé`
+        : `${pct.toFixed(1)} % de l'image a changé`,
+      data: {channel, changed_pct: Math.round(pct * 10) / 10,
+        ...(zone ? {motion_zone: {id: zone.id, name: zone.name || ''}} : {})}
     };
     // Image du tampon : la scène au moment du mouvement. Capture immédiate
     // seulement en repli si le tampon est vide ou trop vieux.
@@ -481,13 +547,13 @@ export class MotionDetector {
           metadata.title = `${main.label[0].toUpperCase()}${main.label.slice(1)} détecté${feminine ? 'e' : ''} — ${name}`;
           metadata.message = `${main.label} (confiance ${Math.round(main.confidence * 100)} %)` +
             (others.length ? `, aussi : ${[...new Set(others)].join(', ')}` : '') +
-            ` · ${pct.toFixed(1)} % de l'image a changé`;
+            ` · ${pct.toFixed(1)} % ${zone ? 'de la zone' + (zone.name ? ` « ${zone.name} »` : '') : "de l'image"} a changé`;
           objectBox = main.box;
         } else if (this.objectDetector.filter) {
           this.logger.log?.(`Mouvement caméra ${channel} : aucun objet voulu détecté, alerte filtrée`);
           return false;
         } else {
-          metadata.message = `Objet non identifié · ${pct.toFixed(1)} % de l'image a changé`;
+          metadata.message = `Objet non identifié · ${pct.toFixed(1)} % ${zone ? 'de la zone' + (zone.name ? ` « ${zone.name} »` : '') : "de l'image"} a changé`;
         }
       }
     }
@@ -545,6 +611,7 @@ export class MotionDetector {
     if (jpeg && mainObject?.box) {
       await this.events.add({
         channel, camera: name,
+        zone: zone ? {id: zone.id, name: zone.name || ''} : null,
         changedPct: Math.round(pct * 10) / 10,
         object: mainObject,
         snowdrop: snowdropAnalysis

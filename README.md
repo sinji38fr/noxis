@@ -175,6 +175,29 @@ environment:
   SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
 
+### Zones de détection par caméra
+
+Par défaut, les différences sont cherchées sur toute l'image. La section
+« Zones de détection » de la page Direct permet de restreindre la recherche
+par caméra : choisis la caméra, dessine un ou plusieurs rectangles sur son
+image (souris ou tactile), nomme-les (« Portail », « Entrée »…), active ou
+désactive chaque zone, puis « Enregistrer les zones ». Seules les
+différences **dans les zones actives** comptent alors ; le pourcentage de
+sensibilité (`MOTION_SENSITIVITY`) est calculé par rapport à la surface
+des zones, pas de l'image entière, pour garder une sensibilité comparable
+sur une petite zone. Sans zone active (aucune zone, ou toutes désactivées),
+le comportement est inchangé : toute l'image. L'alerte et l'événement
+récent nomment la zone qui a déclenché quand elle est déterminable
+(`data.motion_zone` dans le rapport). Les zones sont en coordonnées
+relatives, donc indépendantes de la résolution, et persistent dans
+`<NOXIS_DATA_DIR>/motion-zones.json` comme les noms de caméras ; sans
+`NOXIS_DATA_DIR`, elles vivent en mémoire et sont perdues au redémarrage
+(l'interface le signale). API, même accès que l'interface :
+`GET /api/motion/zones` et `POST /api/motion/zones`
+(`{channel, zones: [{name, enabled, x, y, width, height}]}` en fractions
+de l'image, 16 zones maximum par caméra). L'état par caméra, zones
+comprises, est dans le panneau de détection et `GET /api/motion`.
+
 Sauf si `MOTION_OBJECTS_ENABLED=false`, l'image de l'événement est analysée
 localement par YOLOX-Tiny (Megvii, licence Apache-2.0, poids COCO
 téléchargés au build de l'image avec vérification d'intégrité, inférence

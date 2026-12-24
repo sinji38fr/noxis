@@ -76,6 +76,21 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
    if(req.method==='GET'&&url.pathname==='/api/session')return json(200,{ok:true,configured:configured(),channels:config.channels});
    if(req.method==='GET'&&url.pathname==='/api/cameras')return json(200,{cameras:await cameras()});
    if(req.method==='GET'&&url.pathname==='/api/motion')return json(200,{...motion.status(),configured:configured()});
+   // Zones de détection par caméra : lecture et remplacement complet des
+   // zones d'une caméra. Même accès que l'interface (session ou jeton API),
+   // POST comme le reste (origine + en-tête client vérifiés plus haut).
+   if(req.method==='GET'&&url.pathname==='/api/motion/zones'){
+    await motion.zones.load();
+    return json(200,{zones:motion.zones.all(),persistent:motion.zones.persistent});
+   }
+   if(req.method==='POST'&&url.pathname==='/api/motion/zones'){
+    const channel=Number(body.channel);
+    if(!Number.isInteger(channel)||channel<1||channel>config.channels)throw failure('Caméra invalide.');
+    let zones;
+    try{zones=await motion.zones.set(channel,body.zones);}
+    catch(error){throw failure(String(error.message||error).slice(0,200));}
+    return json(200,{ok:true,channel,zones,persistent:motion.zones.persistent});
+   }
    // Événements récents + enrôlement assisté des entités connues de
    // Snowdrop, après confirmation humaine dans la page. Même accès que le
    // reste de l'interface (session ou jeton API), aucun nouveau jeton.

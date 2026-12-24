@@ -13,6 +13,8 @@ Object.assign(text.fr,{eventsTitle:'Événements récents',eventsHint:'Confirme 
 Object.assign(text.en,{eventsTitle:'Recent events',eventsHint:'Confirm who is in the picture to feed Snowdrop known entities. Nothing is enrolled without your confirmation.',eventsEmpty:'No recent event yet.',eventsSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): enrollment is unavailable, events are still shown.',eventsEntitiesError:'Snowdrop entities unreachable',eventKnown:'Recognized',eventUnknown:'Unknown person',eventObject:'Object',eventExisting:'Existing entity',eventNew:'New entity…',eventName:'Name',eventKind:'Kind',eventKindPerson:'person',eventKindVehicle:'vehicle',eventKindAnimal:'animal',eventKindOther:'other',eventEnroll:'Enroll this image',eventIgnore:'Ignore',eventCrop:'Red frame: area stored when enrolling',eventNoBox:'No detected area: not offered for enrollment',eventEnrolled:'Enrolled as',eventEnrolling:'Enrolling…',eventRefs:'reference(s)',motionFilterOn:'strict filter on (no alert without a wanted object)',motionFilterOff:'strict filter off (alert even without an object, but no enrollment without an area)',motionSnowdrop:'Snowdrop',motionSnowdropOff:'disabled',motionSnowdropOk:'last call OK',motionSnowdropError:'last call failed',motionSnowdropNever:'no call yet',motionSnowdropKnown:'recognized'});
 Object.assign(text.fr,{knownTitle:'Entités connues Snowdrop',knownHint:'Images de référence utilisées pour reconnaître chaque entité. Supprime celles de mauvaise qualité qui provoquent des confusions.',knownEmpty:'Aucune entité connue pour l’instant.',knownNoImages:'Aucune image de référence.',knownSnowdropOff:'Snowdrop n’est pas configurée (SNOWDROP_URL vide ou off) : les images de référence sont indisponibles.',knownImagesError:'Images de référence injoignables',knownDelete:'Supprimer',knownDeleting:'Suppression…',knownDeleted:'Image de référence supprimée',knownDeleteConfirm:'Supprimer définitivement cette image de référence ?',knownCropped:'recadrage',knownFull:'image entière — à ré-enrôler'});
 Object.assign(text.en,{knownTitle:'Snowdrop known entities',knownHint:'Reference images used to recognize each entity. Delete poor-quality ones that cause mix-ups.',knownEmpty:'No known entity yet.',knownNoImages:'No reference image.',knownSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): reference images are unavailable.',knownImagesError:'Reference images unreachable',knownDelete:'Delete',knownDeleting:'Deleting…',knownDeleted:'Reference image deleted',knownDeleteConfirm:'Permanently delete this reference image?',knownCropped:'crop',knownFull:'full image — re-enroll'});
+Object.assign(text.fr,{zonesTitle:'Zones de détection',zonesHint:'Dessine un ou plusieurs rectangles sur l’image de la caméra : seules les différences dans les zones actives déclenchent une alerte. Sans zone active, toute l’image est surveillée. Le pourcentage est calculé sur la surface des zones.',zonesRefresh:'Nouvelle image',zonesSave:'Enregistrer les zones',zonesSaved:'Zones enregistrées',zonesNone:'Aucune zone sur cette caméra : toute l’image est surveillée. Dessine un rectangle sur l’image pour en créer une.',zonesFullImage:'toute l’image',zonesActive:'zone(s) active(s)',zonesName:'Nom de la zone',zonesEnabled:'Active',zonesDelete:'Supprimer',zonesLoadingImage:'Chargement de l’image…',zonesImageError:'Image de la caméra indisponible.',zonesNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, les zones seront perdues au redémarrage.',zonesDrawHint:'Glisse sur l’image pour dessiner une zone.',eventZone:'Zone'});
+Object.assign(text.en,{zonesTitle:'Detection zones',zonesHint:'Draw one or more rectangles on the camera image: only differences inside active zones trigger an alert. With no active zone, the whole image is watched. The percentage is computed over the zone area.',zonesRefresh:'New image',zonesSave:'Save zones',zonesSaved:'Zones saved',zonesNone:'No zone on this camera: the whole image is watched. Draw a rectangle on the image to create one.',zonesFullImage:'whole image',zonesActive:'active zone(s)',zonesName:'Zone name',zonesEnabled:'Active',zonesDelete:'Delete',zonesLoadingImage:'Loading image…',zonesImageError:'Camera image unavailable.',zonesNotPersistent:'Warning: NOXIS_DATA_DIR is not configured, zones will be lost on restart.',zonesDrawHint:'Drag on the image to draw a zone.',eventZone:'Zone'});
 let lang=localStorage.getItem('noxis-language')||'fr';if(!text[lang])lang='fr';
 const t=key=>text[lang][key]||key;
 let selectedCameras=null;
@@ -21,7 +23,7 @@ const liveStreams=new Map(),jobs=new Map(),selection=new Map();let names={};
 const errorKeys={LOGIN_REQUIRED:'sessionExpired',NVR_AUTH:'loginFailed',NVR_UNREACHABLE:'networkError',NVR_SEARCH:'infoFailed',DATE_RANGE:'outsideHistory',EXPORT_BUSY:'busy',LIVE_BUSY:'liveBusy',EXPORT_RANGE:'invalidRange'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').className=success?'success':'';$('notice').hidden=!message;}
 async function api(route,body){let response;try{response=await fetch(endpoint(route),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Noxis-Client':'1'},body:JSON.stringify(body)});}catch{throw Object.assign(new Error(t('networkError')),{code:'NETWORK'});}const value=await response.json();if(!response.ok)throw Object.assign(new Error(errorKeys[value.code]?t(errorKeys[value.code]):value.error||t('exportFailed')),{code:value.code,status:response.status});return value;}
-function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
+function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);renderZones();if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
 $('language').addEventListener('change',()=>{lang=$('language').value;localStorage.setItem('noxis-language',lang);translate();});
 async function syncCameraNames(){const data=await api('/api/cameras');for(const camera of data.cameras){if(names[camera.channel]&&camera.name==='Camera '+camera.channel)await api('/api/cameras/'+camera.channel,{name:names[camera.channel]});else if(camera.name!=='Camera '+camera.channel)names[camera.channel]=camera.name;}document.querySelectorAll('.camera').forEach(card=>card.querySelector('input').value=cameraName(Number(card.dataset.channel)));renderCameraFilters();}
 function cameraName(channel){return names[channel]||`${t('camera')} ${channel}`;}
@@ -56,7 +58,7 @@ function setView(name){if(view==='live'&&name!=='live')stopAll();view=name;docum
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 async function login(body={}){const state=await api('/api/session',body);connected=true;await syncCameraNames();$('password').value='';$('login').hidden=true;$('application').hidden=false;$('logout').hidden=state.configured;translate();notice('');restoreJobs();startMotionPolling();}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();try{await login({username:$('username').value,password:$('password').value});}catch(error){notice(error.message);}});
-$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
+$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;zonesData=null;zonesDrafts={};eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
 function timeValue(value){return value.length===5?value+':00':value;}
 function query(p=1){return {Channel:Array.from({length:cfg.channels},(_,i)=>selectedCameras.has(i+1)?'True':'False'),Type:[...document.querySelectorAll('[name=event]')].map(e=>e.checked?'True':'False'),Date:$('date').value,BeginTime:timeValue($('from').value),EndTime:timeValue($('until').value),PageSize:Number($('page-size').value),CurrentPage:p,Reload:'True'};}
 async function search(q=query()){if(querying)return;if(!q.Channel.includes('True')){notice(lang==='fr'?'Choisissez au moins une caméra.':'Choose at least one camera.');return;}querying=true;$('search-button').disabled=true;notice(t('searching'));try{const data=await api('/api/search',q);rows=data.rows;total=data.total;page=data.page;lastQuery=q;renderRecords();notice(`${total} ${t('found')}`,true);}catch(error){notice(error.message);}finally{querying=false;$('search-button').disabled=false;}}
@@ -104,7 +106,9 @@ function renderMotion(){
   const badge=motionBadge(channelState);
   const report=channelState.lastReport?`${channelState.lastReport.ok?t('motionReportOk'):t('motionReportError')} (${channelState.lastReport.status}, ${ago(channelState.lastReport.at)}${channelState.lastReport.error?', '+channelState.lastReport.error:''})`:t('motionNoReport');
   const motion=channelState.lastMotionAt?`${t('motionLastMotion')} ${ago(channelState.lastMotionAt)}${channelState.lastMotionPct!=null?' ('+channelState.lastMotionPct+' %)':''}`:t('motionCalm');
-  line(`${cameraName(channelState.channel)} — ${badge.label} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
+  const activeZones=(channelState.zones||[]).filter(z=>z.enabled);
+  const zonesSummary=activeZones.length?`${activeZones.length} ${t('zonesActive')}${activeZones.some(z=>z.name)?' ('+activeZones.map(z=>z.name).filter(Boolean).join(', ')+')':''}`:t('zonesFullImage');
+  line(`${cameraName(channelState.channel)} — ${badge.label} · ${zonesSummary} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
   const card=document.querySelector(`article[data-channel="${channelState.channel}"] .motion-badge`);
   if(card){card.textContent=badge.label;card.className=badge.className;card.hidden=false;}
  }
@@ -240,7 +244,7 @@ function renderEvents(force=false){
   const when=new Date(event.at).toLocaleString(lang==='fr'?'fr-FR':'en-GB');
   const known=event.known?.length?`${t('eventKnown')} : ${event.known.map(k=>k.name+(k.confidence!=null?' '+Math.round(k.confidence*100)+' %':'')).join(', ')}`:t('eventUnknown');
   const object=event.object?` · ${t('eventObject')} : ${event.object.label}${event.object.confidence!=null?' '+Math.round(event.object.confidence*100)+' %':''}`:'';
-  meta.textContent=`${when} · ${event.camera||cameraName(event.channel)} · ${known}${object}`;
+  meta.textContent=`${when} · ${event.camera||cameraName(event.channel)}${event.zone?.name?' · '+t('eventZone')+' : '+event.zone.name:''} · ${known}${object}`;
   body.append(meta);
   const cropNote=document.createElement('p');cropNote.className='event-crop-note';
   cropNote.textContent=t(event.object?.box?'eventCrop':'eventNoBox');body.append(cropNote);
@@ -298,7 +302,125 @@ function renderEvents(force=false){
   card.append(thumb,body);list.append(card);
  }
 }
-function startMotionPolling(){if(motionTimer)return;pollMotion();motionTimer=setInterval(pollMotion,5000);}
+
+// Zones de détection par caméra : rectangles dessinés sur une image de
+// référence de la caméra (snapshot), en coordonnées relatives. L'édition
+// est locale jusqu'au bouton Enregistrer ; le panneau de mouvement (5 s)
+// ne re-rend jamais l'éditeur, pour ne pas écraser un dessin en cours.
+let zonesData=null,zonesChannel=1,zonesDrafts={},zonesImageUrl=null,zonesDrawStart=null;
+function zonesDraft(){if(!zonesDrafts[zonesChannel])zonesDrafts[zonesChannel]=JSON.parse(JSON.stringify(zonesData?.zones?.[zonesChannel]||[]));return zonesDrafts[zonesChannel];}
+async function loadZones(){
+ if(!connected)return;
+ try{zonesData=await api('/api/motion/zones');}catch{zonesData=null;}
+ zonesDrafts={};
+ renderZones();
+}
+function renderZones(){
+ const panel=$('zones-panel');if(!panel||!cfg)return;
+ const select=$('zones-camera');
+ if(select.options.length!==cfg.channels){
+  select.replaceChildren();
+  for(let i=1;i<=cfg.channels;i++){const o=document.createElement('option');o.value=i;o.textContent=cameraName(i);select.append(o);}
+ }
+ for(const o of select.options)o.textContent=cameraName(Number(o.value));
+ select.value=String(zonesChannel);
+ const draft=zonesDraft();
+ const overlay=$('zones-overlay');overlay.replaceChildren();
+ draft.forEach((zone,index)=>{
+  const rect=document.createElement('div');
+  rect.className='zone-rect'+(zone.enabled?'':' disabled');
+  rect.style.left=(zone.x*100)+'%';rect.style.top=(zone.y*100)+'%';
+  rect.style.width=(zone.width*100)+'%';rect.style.height=(zone.height*100)+'%';
+  const label=document.createElement('span');
+  label.textContent=zone.name||('Zone '+(index+1));
+  rect.append(label);overlay.append(rect);
+ });
+ const list=$('zones-list');list.replaceChildren();
+ if(!draft.length){
+  const p=document.createElement('p');p.className='motion-line';p.textContent=t('zonesNone');list.append(p);
+ }
+ draft.forEach((zone,index)=>{
+  const row=document.createElement('div');row.className='zone-row';
+  const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=!!zone.enabled;
+  enabled.setAttribute('aria-label',t('zonesEnabled'));
+  enabled.addEventListener('change',()=>{zone.enabled=enabled.checked;renderZones();});
+  const enabledLabel=document.createElement('span');enabledLabel.textContent=t('zonesEnabled');
+  const name=document.createElement('input');name.type='text';name.maxLength=60;
+  name.value=zone.name||'';name.placeholder=t('zonesName')+' '+(index+1);
+  name.setAttribute('aria-label',t('zonesName'));
+  name.addEventListener('input',()=>{zone.name=name.value;const rect=overlay.children[index];if(rect)rect.querySelector('span').textContent=zone.name||('Zone '+(index+1));});
+  const del=document.createElement('button');del.type='button';del.className='secondary';
+  del.textContent=t('zonesDelete');
+  del.addEventListener('click',()=>{draft.splice(index,1);renderZones();});
+  row.append(enabled,enabledLabel,name,del);list.append(row);
+ });
+ if(zonesData&&zonesData.persistent===false){
+  const p=document.createElement('p');p.className='motion-line event-error';p.textContent=t('zonesNotPersistent');list.append(p);
+ }
+}
+async function refreshZonesImage(){
+ const placeholder=$('zones-placeholder'),img=$('zones-image');
+ placeholder.textContent=t('zonesLoadingImage');placeholder.hidden=false;
+ try{
+  const response=await fetch(endpoint(`/api/cameras/${zonesChannel}/snapshot`),
+   {method:'POST',headers:{'Content-Type':'application/json','X-Noxis-Client':'1'},body:'{}'});
+  if(!response.ok)throw new Error('snapshot');
+  const blob=await response.blob();
+  if(zonesImageUrl)URL.revokeObjectURL(zonesImageUrl);
+  zonesImageUrl=URL.createObjectURL(blob);
+  img.src=zonesImageUrl;placeholder.hidden=true;
+ }catch{placeholder.textContent=t('zonesImageError');placeholder.hidden=false;}
+}
+function zonesFraction(event){
+ const rect=$('zones-overlay').getBoundingClientRect();
+ return {x:Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width)),
+         y:Math.min(1,Math.max(0,(event.clientY-rect.top)/rect.height))};
+}
+function initZonesEditor(){
+ const overlay=$('zones-overlay');if(!overlay||overlay.dataset.ready)return;
+ overlay.dataset.ready='1';
+ $('zones-camera').addEventListener('change',event=>{
+  zonesChannel=Number(event.target.value);renderZones();refreshZonesImage();
+ });
+ $('zones-refresh').addEventListener('click',refreshZonesImage);
+ $('zones-save').addEventListener('click',async()=>{
+  const feedback=$('zones-feedback');
+  try{
+   const result=await api('/api/motion/zones',{channel:zonesChannel,zones:zonesDraft()});
+   if(!zonesData)zonesData={zones:{},persistent:result.persistent};
+   zonesData.zones[zonesChannel]=result.zones;zonesData.persistent=result.persistent;
+   zonesDrafts[zonesChannel]=JSON.parse(JSON.stringify(result.zones));
+   feedback.textContent=t('zonesSaved');feedback.className='motion-line';feedback.hidden=false;
+   renderZones();pollMotion();
+  }catch(error){feedback.textContent=error.message;feedback.className='motion-line event-error';feedback.hidden=false;}
+ });
+ overlay.addEventListener('pointerdown',event=>{
+  event.preventDefault();overlay.setPointerCapture(event.pointerId);
+  zonesDrawStart=zonesFraction(event);
+ });
+ overlay.addEventListener('pointermove',event=>{
+  if(!zonesDrawStart)return;
+  const end=zonesFraction(event);
+  let temp=overlay.querySelector('.zone-rect.drawing');
+  if(!temp){temp=document.createElement('div');temp.className='zone-rect drawing';overlay.append(temp);}
+  temp.style.left=(Math.min(zonesDrawStart.x,end.x)*100)+'%';
+  temp.style.top=(Math.min(zonesDrawStart.y,end.y)*100)+'%';
+  temp.style.width=(Math.abs(end.x-zonesDrawStart.x)*100)+'%';
+  temp.style.height=(Math.abs(end.y-zonesDrawStart.y)*100)+'%';
+ });
+ const finish=event=>{
+  if(!zonesDrawStart)return;
+  const end=zonesFraction(event),start=zonesDrawStart;zonesDrawStart=null;
+  const zone={name:'Zone '+(zonesDraft().length+1),enabled:true,
+   x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),
+   width:Math.abs(end.x-start.x),height:Math.abs(end.y-start.y)};
+  if(zone.width>=0.02&&zone.height>=0.02)zonesDraft().push(zone);
+  renderZones();
+ };
+ overlay.addEventListener('pointerup',finish);
+ overlay.addEventListener('pointercancel',()=>{zonesDrawStart=null;renderZones();});
+}
+function startMotionPolling(){initZonesEditor();loadZones().then(()=>refreshZonesImage());if(motionTimer)return;pollMotion();motionTimer=setInterval(pollMotion,5000);}
 async function boot(){translate();try{cfg=await api('/api/config');$('host-label').textContent=cfg.host;$('date').min=cfg.dates.at(-1);$('date').max=cfg.dates[0];$('date').value=cfg.dates[0];try{names=JSON.parse(localStorage.getItem('noxis-names:'+cfg.host)||'{}');}catch{}createCameras();renderCameraFilters();translate();try{await api('/api/session');connected=true;await syncCameraNames();$('application').hidden=false;$('logout').hidden=cfg.configured;translate();restoreJobs();startMotionPolling();}catch{if(cfg.configured)await login();else $('login').hidden=false;}}catch(error){notice(error.message);if(cfg?.configured){const b=document.createElement('button');b.className='secondary';b.textContent=t('retry');b.addEventListener('click',()=>boot());$('notice').append(document.createTextNode(' '),b);}else $('login').hidden=false;}}
 window.addEventListener('pagehide',stopAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});boot();
 function updateSelection(){

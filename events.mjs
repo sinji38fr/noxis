@@ -86,7 +86,7 @@ export class EventStore {
   // l'image est absente/trop grosse ou si aucune zone d'objet n'a été
   // détectée (jamais d'événement enrôlable sans boîte). Ne lève jamais :
   // l'alerte prime.
-  async add({channel, camera, changedPct = null, object = null, snowdrop = null, jpeg} = {}) {
+  async add({channel, camera, changedPct = null, object = null, snowdrop = null, zone = null, jpeg} = {}) {
     try {
       if (!jpeg?.length || jpeg.length > MAX_IMAGE_BYTES) return null;
       if (!hasObjectBox({object})) return null;
@@ -96,6 +96,7 @@ export class EventStore {
         at: new Date(this.now()).toISOString(),
         channel, camera: camera || `Camera ${channel}`,
         changedPct, object,
+        zone: zone && typeof zone === 'object' ? {id: String(zone.id || ''), name: String(zone.name || '')} : null,
         known: snowdrop?.known || [],
         known_status: snowdrop?.known_status || null,
         unknown_persons: snowdrop?.unknown_persons || 0,
