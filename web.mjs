@@ -91,6 +91,30 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
     catch(error){throw failure(String(error.message||error).slice(0,200));}
     return json(200,{ok:true,channel,zones,persistent:motion.zones.persistent});
    }
+   // Tranches horaires de supervision par caméra + mode absence
+   // « Surveille tout » : lecture de l'état, réglage d'une caméra
+   // ({channel, schedule:{mode:'always'} ou {mode:'range',start,end}})
+   // ou programmation/annulation de l'absence ({absence:{start,end}}
+   // en dates ISO, ou {absence:null}). Même accès que l'interface.
+   if(req.method==='GET'&&url.pathname==='/api/motion/supervision'){
+    await motion.supervision.load();
+    return json(200,motion.supervision.state());
+   }
+   if(req.method==='POST'&&url.pathname==='/api/motion/supervision'){
+    try{
+     if('absence' in body){
+      const absence=await motion.supervision.setAbsence(body.absence);
+      return json(200,{ok:true,absence,...motion.supervision.state()});
+     }
+     const channel=Number(body.channel);
+     if(!Number.isInteger(channel)||channel<1||channel>config.channels)throw failure('Caméra invalide.');
+     const schedule=await motion.supervision.setSchedule(channel,body.schedule);
+     return json(200,{ok:true,channel,schedule,...motion.supervision.state()});
+    }catch(error){
+     if(error.status)throw error;
+     throw failure(String(error.message||error).slice(0,300));
+    }
+   }
    // Événements récents + enrôlement assisté des entités connues de
    // Snowdrop, après confirmation humaine dans la page. Même accès que le
    // reste de l'interface (session ou jeton API), aucun nouveau jeton.

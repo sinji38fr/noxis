@@ -7,6 +7,7 @@ import {ObjectDetector, parseObjectClasses} from './objects.mjs';
 import {SnowdropClient} from './snowdrop.mjs';
 import {EventStore} from './events.mjs';
 import {ZoneStore} from './zones.mjs';
+import {SupervisionStore} from './supervision.mjs';
 
 // Détection de changement (V1) : comparaison de frames grises 160x90 issues du
 // flux secondaire, rapport warn/ok vers l'API de monitoring. L'image jointe
@@ -15,7 +16,9 @@ import {ZoneStore} from './zones.mjs';
 // du mouvement, pas une capture prise après coup. La zone qui a bougé y est
 // entourée en rouge. Des zones de détection par caméra peuvent restreindre
 // la recherche de différences (voir zones.mjs) ; sans zone active, pleine
-// image comme avant. Aucun jeton (réseau local).
+// image comme avant. Des tranches horaires par caméra et un mode absence
+// « Surveille tout » décident quand chaque caméra supervise (voir
+// supervision.mjs) ; par défaut, toujours. Aucun jeton (réseau local).
 
 export const FRAME_WIDTH = 160;
 export const FRAME_HEIGHT = 90;
@@ -272,6 +275,7 @@ export class MotionDetector {
     snowdrop,
     eventStore,
     zoneStore,
+    supervisionStore,
     snowdropUrl = config.snowdropUrl,
     snowdropTimeoutMs = config.snowdropTimeoutS * 1000,
     reportUrl = config.monitorReportUrl,
@@ -302,6 +306,9 @@ export class MotionDetector {
     // Zones de détection par caméra (rectangles définis dans l'interface).
     this.zones = zoneStore || new ZoneStore({logger});
     this.zones.load().catch(() => {});
+    // Tranches horaires par caméra + mode absence « Surveille tout ».
+    this.supervision = supervisionStore || new SupervisionStore({logger});
+    this.supervision.load().catch(() => {});
     this.reportUrl = reportUrl;
     this.clientProvider = clientProvider;
     this.frameSource = frameSource || nvrGrayFrameSource({clientProvider, reader});
@@ -402,6 +409,15 @@ export class MotionDetector {
     if (jpeg) this.addImage(channel, jpeg);
     const current = Buffer.from(frame);
     if (!state.previous) { state.previous = current; return; }
+    // Hors tranche horaire (et hors absence) : détection en pause pour
+    // cette caméra, ni alerte ni événement. La frame de référence suit
+    // quand même, pour ne pas déclencher sur le changement accumulé au
+    // retour dans la plage.
+    if (!this.supervision.supervisedAt(channel, new Date(this.now()))) {
+      state.previous = current;
+      state.streak = 0; state.pendingBox = null; state.pendingZone = null;
+      return;
+    }
     const box = changedBoxInZones(state.previous, current, this.zones.activeZones(channel));
     const pct = box ? box.pct : 0;
     state.previous = current;
@@ -457,12 +473,16 @@ export class MotionDetector {
       snowdrop: this.snowdrop.status(),
       cooldownS: Math.round(this.cooldownMs / 1000),
       zonesPersistent: this.zones.persistent,
+      supervision: this.supervision.state(new Date(now)),
       channels: this.channels.map(channel => {
         const state = this.state(channel);
         const frameAgeMs = state.lastFrameAt ? now - state.lastFrameAt : null;
+        const schedule = this.supervision.schedule(channel);
+        const supervised = this.supervision.supervisedAt(channel, new Date(now));
         let scanState;
         if (!this.enabled) scanState = 'disabled';
         else if (!this.controller) scanState = 'stopped';
+        else if (!supervised) scanState = 'offhours';
         else if (state.alerting) scanState = 'alert';
         else if (state.scanning && frameAgeMs !== null && frameAgeMs < 10000) scanState = 'scanning';
         else if (state.scanning && frameAgeMs === null) scanState = 'starting';
@@ -479,7 +499,9 @@ export class MotionDetector {
           lastReport: state.lastReport,
           lastObject: state.lastObject,
           lastSnowdrop: state.lastSnowdrop,
-          zones: this.zones.zones(channel)
+          zones: this.zones.zones(channel),
+          supervision: {...schedule, supervised,
+            absenceForced: supervised && this.supervision.absenceActive(new Date(now))}
         };
       })
     };

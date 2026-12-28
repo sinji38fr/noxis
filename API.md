@@ -80,6 +80,13 @@ Errors use `{ "error": "message", "code": "ERROR_CODE" }` with an appropriate HT
 | POST | `/api/cameras/:channel` | `{name}` updates the shared camera name |
 | POST | `/api/cameras/:channel/snapshot` | `{}` captures one JPEG; `X-Captured-At` identifies capture time |
 | GET | `/api/status` | Last observed NVR contact, export queue, configured concurrency and storage errors; no active probe |
+| GET | `/api/motion` | Motion detection state, zones, supervision schedules and away mode / état de détection, zones, tranches horaires et absence |
+| GET | `/api/motion/zones` | Detection zones per camera / zones de détection par caméra |
+| POST | `/api/motion/zones` | `{channel, zones:[{name,enabled,x,y,width,height}]}` replaces a camera's zones |
+| GET | `/api/motion/supervision` | Supervision schedules per camera + away period / tranches horaires par caméra + absence |
+| POST | `/api/motion/supervision` | `{channel, schedule:{mode:"always"}}` or `{channel, schedule:{mode:"range",start:"22:00",end:"06:00"}}`; or `{absence:{start,end}}` (ISO dates) / `{absence:null}` to cancel |
+
+Supervision ranges are `HH:MM` local container time (`TZ`, default `Europe/Paris`), may cross midnight, start included and end excluded; outside its range a camera sends no alert and records no event. During the away period every camera supervises 24/7 regardless of its range, then ranges apply again automatically. Schedules and away period persist in `<NOXIS_DATA_DIR>/motion-supervision.json` (memory only without it). / Les tranches sont en heure locale du conteneur (`TZ`), peuvent traverser minuit, début inclus et fin exclue ; hors plage, ni alerte ni événement. Pendant l'absence, toutes les caméras supervisent 24 h/24 par-dessus leurs plages, puis retour automatique aux plages.
 
 `NOXIS_MONITOR_TOKEN` is a separate optional bearer token restricted to `GET /api/status` and `GET /api/cameras`. It cannot start captures, search recordings or download media. Never give the full service token to a browser or an LLM. ARCADIA applies end-user permissions before calling Noxis.
 

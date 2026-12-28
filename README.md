@@ -198,6 +198,37 @@ relatives, donc indépendantes de la résolution, et persistent dans
 de l'image, 16 zones maximum par caméra). L'état par caméra, zones
 comprises, est dans le panneau de détection et `GET /api/motion`.
 
+### Tranches horaires par caméra et mode absence « Surveille tout »
+
+Par défaut, chaque caméra supervise **toujours**. La section
+« Supervision » de la page Direct permet, **par caméra**, de choisir
+« Toujours » ou « Plage horaire » avec une heure de début et une heure
+de fin (`HH:MM`, plage pouvant traverser minuit, par exemple
+`22:00 → 06:00` pour la nuit ; début inclus, fin exclue, début et fin
+différents), puis « Enregistrer ». Hors plage, la caméra est en pause :
+ni alerte, ni événement récent, et le panneau de détection l'affiche
+« Hors plage horaire » avec sa plage. Dans la plage, le comportement
+est inchangé, zones de détection comprises.
+
+Le gros bouton **« 🛡 Surveille tout (absence) »** programme une période
+d'absence (date+heure de début et de fin) pendant laquelle **toutes**
+les caméras supervisent 24 h/24, par-dessus leurs plages horaires.
+L'état est affiché en évidence dans la page (programmé ou actif, avec
+les dates), « Annuler l'absence » y met fin immédiatement, et après la
+date de fin le retour aux plages par caméra est automatique, sans
+action. Les heures des plages sont interprétées en **heure locale du
+conteneur** : vérifier la variable `TZ` du compose
+(`Europe/Paris` par défaut). Tranches et absence persistent dans
+`<NOXIS_DATA_DIR>/motion-supervision.json` ; sans `NOXIS_DATA_DIR`,
+mémoire seule perdue au redémarrage (l'interface le signale). API, même
+accès que l'interface : `GET /api/motion/supervision` (état complet) et
+`POST /api/motion/supervision`, soit `{channel, schedule}` avec
+`schedule` = `{mode: "always"}` ou `{mode: "range", start: "22:00",
+end: "06:00"}`, soit `{absence: {start, end}}` en dates ISO ou
+`{absence: null}` pour annuler. L'état est aussi dans
+`GET /api/motion` (`supervision` global et par caméra, avec
+`supervised` et `absenceForced`).
+
 Sauf si `MOTION_OBJECTS_ENABLED=false`, l'image de l'événement est analysée
 localement par YOLOX-Tiny (Megvii, licence Apache-2.0, poids COCO
 téléchargés au build de l'image avec vérification d'intégrité, inférence

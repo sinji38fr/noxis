@@ -15,6 +15,8 @@ Object.assign(text.fr,{knownTitle:'Entités connues Snowdrop',knownHint:'Images 
 Object.assign(text.en,{knownTitle:'Snowdrop known entities',knownHint:'Reference images used to recognize each entity. Delete poor-quality ones that cause mix-ups.',knownEmpty:'No known entity yet.',knownNoImages:'No reference image.',knownSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): reference images are unavailable.',knownImagesError:'Reference images unreachable',knownDelete:'Delete',knownDeleting:'Deleting…',knownDeleted:'Reference image deleted',knownDeleteConfirm:'Permanently delete this reference image?',knownCropped:'crop',knownFull:'full image — re-enroll'});
 Object.assign(text.fr,{zonesTitle:'Zones de détection',zonesHint:'Dessine un ou plusieurs rectangles sur l’image de la caméra : seules les différences dans les zones actives déclenchent une alerte. Sans zone active, toute l’image est surveillée. Le pourcentage est calculé sur la surface des zones.',zonesRefresh:'Nouvelle image',zonesSave:'Enregistrer les zones',zonesSaved:'Zones enregistrées',zonesNone:'Aucune zone sur cette caméra : toute l’image est surveillée. Dessine un rectangle sur l’image pour en créer une.',zonesFullImage:'toute l’image',zonesActive:'zone(s) active(s)',zonesName:'Nom de la zone',zonesEnabled:'Active',zonesDelete:'Supprimer',zonesLoadingImage:'Chargement de l’image…',zonesImageError:'Image de la caméra indisponible.',zonesNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, les zones seront perdues au redémarrage.',zonesDrawHint:'Glisse sur l’image pour dessiner une zone.',eventZone:'Zone'});
 Object.assign(text.en,{zonesTitle:'Detection zones',zonesHint:'Draw one or more rectangles on the camera image: only differences inside active zones trigger an alert. With no active zone, the whole image is watched. The percentage is computed over the zone area.',zonesRefresh:'New image',zonesSave:'Save zones',zonesSaved:'Zones saved',zonesNone:'No zone on this camera: the whole image is watched. Draw a rectangle on the image to create one.',zonesFullImage:'whole image',zonesActive:'active zone(s)',zonesName:'Zone name',zonesEnabled:'Active',zonesDelete:'Delete',zonesLoadingImage:'Loading image…',zonesImageError:'Camera image unavailable.',zonesNotPersistent:'Warning: NOXIS_DATA_DIR is not configured, zones will be lost on restart.',zonesDrawHint:'Drag on the image to draw a zone.',eventZone:'Zone'});
+Object.assign(text.fr,{supervisionTitle:'Supervision : tranches horaires et absence',supervisionHint:'Par caméra : « Toujours » (défaut) ou une plage horaire de supervision, par exemple 22:00 → 06:00 pour la nuit. Hors plage, la caméra ne déclenche ni alerte ni événement. Les heures sont celles du serveur noxis (TZ).',supervisionAlways:'Toujours',supervisionRange:'Plage horaire',supervisionFrom:'De',supervisionUntil:'À',supervisionSave:'Enregistrer',supervisionSaved:'Supervision enregistrée',supervisionOffHours:'hors plage horaire',supervisionInRange:'dans la plage',supervisionNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, les tranches horaires et l’absence seront perdues au redémarrage.',absenceOn:'🛡 Surveille tout (absence)',absenceOff:'Annuler l’absence',absenceFrom:'Absent du',absenceUntil:'au',absenceActive:'🛡 Mode absence ACTIF : toutes les caméras supervisent 24 h/24',absenceScheduled:'🛡 Mode absence programmé : toutes les caméras superviseront 24 h/24',absenceNone:'Mode absence inactif : chaque caméra suit sa tranche horaire.',absenceUntilLabel:'jusqu’au',absenceFromLabel:'du',absenceToLabel:'au',absenceSaved:'Mode absence enregistré',absenceCancelled:'Mode absence annulé',absenceBadge:'ABSENCE',motionOffHours:'Hors plage horaire'});
+Object.assign(text.en,{supervisionTitle:'Supervision: time ranges and away mode',supervisionHint:'Per camera: “Always” (default) or a supervision time range, for example 22:00 → 06:00 for the night. Outside the range, the camera triggers neither alert nor event. Times are the noxis server times (TZ).',supervisionAlways:'Always',supervisionRange:'Time range',supervisionFrom:'From',supervisionUntil:'To',supervisionSave:'Save',supervisionSaved:'Supervision saved',supervisionOffHours:'outside time range',supervisionInRange:'in range',supervisionNotPersistent:'Warning: NOXIS_DATA_DIR is not configured, time ranges and away mode will be lost on restart.',absenceOn:'🛡 Watch everything (away)',absenceOff:'Cancel away mode',absenceFrom:'Away from',absenceUntil:'to',absenceActive:'🛡 Away mode ACTIVE: every camera watches 24/7',absenceScheduled:'🛡 Away mode scheduled: every camera will watch 24/7',absenceNone:'Away mode off: each camera follows its time range.',absenceUntilLabel:'until',absenceFromLabel:'from',absenceToLabel:'to',absenceSaved:'Away mode saved',absenceCancelled:'Away mode cancelled',absenceBadge:'AWAY',motionOffHours:'Outside time range'});
 let lang=localStorage.getItem('noxis-language')||'fr';if(!text[lang])lang='fr';
 const t=key=>text[lang][key]||key;
 let selectedCameras=null;
@@ -23,7 +25,7 @@ const liveStreams=new Map(),jobs=new Map(),selection=new Map();let names={};
 const errorKeys={LOGIN_REQUIRED:'sessionExpired',NVR_AUTH:'loginFailed',NVR_UNREACHABLE:'networkError',NVR_SEARCH:'infoFailed',DATE_RANGE:'outsideHistory',EXPORT_BUSY:'busy',LIVE_BUSY:'liveBusy',EXPORT_RANGE:'invalidRange'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').className=success?'success':'';$('notice').hidden=!message;}
 async function api(route,body){let response;try{response=await fetch(endpoint(route),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Noxis-Client':'1'},body:JSON.stringify(body)});}catch{throw Object.assign(new Error(t('networkError')),{code:'NETWORK'});}const value=await response.json();if(!response.ok)throw Object.assign(new Error(errorKeys[value.code]?t(errorKeys[value.code]):value.error||t('exportFailed')),{code:value.code,status:response.status});return value;}
-function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);renderZones();if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
+function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);renderZones();renderSupervision();if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
 $('language').addEventListener('change',()=>{lang=$('language').value;localStorage.setItem('noxis-language',lang);translate();});
 async function syncCameraNames(){const data=await api('/api/cameras');for(const camera of data.cameras){if(names[camera.channel]&&camera.name==='Camera '+camera.channel)await api('/api/cameras/'+camera.channel,{name:names[camera.channel]});else if(camera.name!=='Camera '+camera.channel)names[camera.channel]=camera.name;}document.querySelectorAll('.camera').forEach(card=>card.querySelector('input').value=cameraName(Number(card.dataset.channel)));renderCameraFilters();}
 function cameraName(channel){return names[channel]||`${t('camera')} ${channel}`;}
@@ -58,7 +60,7 @@ function setView(name){if(view==='live'&&name!=='live')stopAll();view=name;docum
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 async function login(body={}){const state=await api('/api/session',body);connected=true;await syncCameraNames();$('password').value='';$('login').hidden=true;$('application').hidden=false;$('logout').hidden=state.configured;translate();notice('');restoreJobs();startMotionPolling();}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();try{await login({username:$('username').value,password:$('password').value});}catch(error){notice(error.message);}});
-$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;zonesData=null;zonesDrafts={};eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
+$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;zonesData=null;zonesDrafts={};supervisionData=null;supervisionDrafts={};eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
 function timeValue(value){return value.length===5?value+':00':value;}
 function query(p=1){return {Channel:Array.from({length:cfg.channels},(_,i)=>selectedCameras.has(i+1)?'True':'False'),Type:[...document.querySelectorAll('[name=event]')].map(e=>e.checked?'True':'False'),Date:$('date').value,BeginTime:timeValue($('from').value),EndTime:timeValue($('until').value),PageSize:Number($('page-size').value),CurrentPage:p,Reload:'True'};}
 async function search(q=query()){if(querying)return;if(!q.Channel.includes('True')){notice(lang==='fr'?'Choisissez au moins une caméra.':'Choose at least one camera.');return;}querying=true;$('search-button').disabled=true;notice(t('searching'));try{const data=await api('/api/search',q);rows=data.rows;total=data.total;page=data.page;lastQuery=q;renderRecords();notice(`${total} ${t('found')}`,true);}catch(error){notice(error.message);}finally{querying=false;$('search-button').disabled=false;}}
@@ -87,7 +89,7 @@ async function loadInfo(){if(!connected)return;try{const data=await api('/api/in
 $('refresh-info').addEventListener('click',loadInfo);
 let motionData=null,motionTimer=null;
 function ago(iso){if(!iso)return t('motionNever');const seconds=Math.max(0,Math.round((Date.now()-Date.parse(iso))/1000));if(seconds<90)return `${t('motionAgo')} ${seconds} ${t('motionSeconds')}`.trim();return `${t('motionAgo')} ${Math.round(seconds/60)} ${t('motionMinutes')}`.trim();}
-function motionBadge(channelState){if(!motionData?.enabled)return null;if(!channelState)return null;const labels={scanning:'motionScanning',starting:'motionStarting',reconnecting:'motionReconnecting',alert:'motionAlert',stopped:'motionNotRunning',disabled:'motionOff'};return {label:t(labels[channelState.state]||'motionCalm'),className:'badge motion-badge motion-'+channelState.state};}
+function motionBadge(channelState){if(!motionData?.enabled)return null;if(!channelState)return null;const labels={scanning:'motionScanning',starting:'motionStarting',reconnecting:'motionReconnecting',alert:'motionAlert',stopped:'motionNotRunning',disabled:'motionOff',offhours:'motionOffHours'};return {label:t(labels[channelState.state]||'motionCalm'),className:'badge motion-badge motion-'+channelState.state};}
 function renderMotion(){
  const panel=$('motion-panel');if(!panel)return;const global=$('motion-global'),details=$('motion-details');
  document.querySelectorAll('.motion-badge').forEach(badge=>{badge.hidden=true;});
@@ -102,13 +104,18 @@ function renderMotion(){
   line(`${t('motionObjects')} : ${o.enabled?(o.loaded?t('motionObjectsLoaded'):t('motionObjectsNotLoaded'))+' · '+o.classes.join(', '):t('motionObjectsOff')} · ${t(o.filter?'motionFilterOn':'motionFilterOff')}${o.lastError?' · '+t('motionObjectsError')+' : '+o.lastError:''}${last}`);}
  if(motionData.snowdrop){const sd=motionData.snowdrop;const last=sd.last?`${sd.last.ok?t('motionSnowdropOk'):t('motionSnowdropError')} (${ago(sd.last.at)}${sd.last.known?.length?', '+t('motionSnowdropKnown')+' : '+sd.last.known.join(', '):''}${sd.last.error?', '+sd.last.error:''})`:t('motionSnowdropNever');
   line(`${t('motionSnowdrop')} : ${sd.enabled?sd.url+' · '+last:t('motionSnowdropOff')}`);}
+ if(motionData.supervision?.absence){const a=motionData.supervision.absence;
+  line(`${t(a.active?'absenceActive':'absenceScheduled')} (${t('absenceFromLabel')} ${new Date(a.start).toLocaleString(lang==='fr'?'fr-FR':'en-GB')} ${t('absenceToLabel')} ${new Date(a.end).toLocaleString(lang==='fr'?'fr-FR':'en-GB')})`);}
+ updateAbsenceStatus();
  for(const channelState of motionData.channels){
   const badge=motionBadge(channelState);
   const report=channelState.lastReport?`${channelState.lastReport.ok?t('motionReportOk'):t('motionReportError')} (${channelState.lastReport.status}, ${ago(channelState.lastReport.at)}${channelState.lastReport.error?', '+channelState.lastReport.error:''})`:t('motionNoReport');
   const motion=channelState.lastMotionAt?`${t('motionLastMotion')} ${ago(channelState.lastMotionAt)}${channelState.lastMotionPct!=null?' ('+channelState.lastMotionPct+' %)':''}`:t('motionCalm');
   const activeZones=(channelState.zones||[]).filter(z=>z.enabled);
   const zonesSummary=activeZones.length?`${activeZones.length} ${t('zonesActive')}${activeZones.some(z=>z.name)?' ('+activeZones.map(z=>z.name).filter(Boolean).join(', ')+')':''}`:t('zonesFullImage');
-  line(`${cameraName(channelState.channel)} — ${badge.label} · ${zonesSummary} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
+  const sup=channelState.supervision;
+  const supSummary=sup?.mode==='range'?` · ${sup.start} → ${sup.end} (${t(sup.supervised?'supervisionInRange':'supervisionOffHours')})`:'';
+  line(`${cameraName(channelState.channel)} — ${badge.label}${supSummary} · ${zonesSummary} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
   const card=document.querySelector(`article[data-channel="${channelState.channel}"] .motion-badge`);
   if(card){card.textContent=badge.label;card.className=badge.className;card.hidden=false;}
  }
@@ -420,7 +427,132 @@ function initZonesEditor(){
  overlay.addEventListener('pointerup',finish);
  overlay.addEventListener('pointercancel',()=>{zonesDrawStart=null;renderZones();});
 }
-function startMotionPolling(){initZonesEditor();loadZones().then(()=>refreshZonesImage());if(motionTimer)return;pollMotion();motionTimer=setInterval(pollMotion,5000);}
+// Tranches horaires par caméra + mode absence « Surveille tout ».
+// L'édition est locale (brouillons) jusqu'au bouton Enregistrer de chaque
+// caméra ; le polling de 5 s ne re-rend jamais les champs, il met
+// seulement à jour le bandeau d'état de l'absence.
+let supervisionData=null,supervisionDrafts={};
+function supervisionDraft(channel){
+ if(!supervisionDrafts[channel]){
+  const saved=supervisionData?.schedules?.[channel];
+  supervisionDrafts[channel]=saved?.mode==='range'
+   ?{mode:'range',start:saved.start,end:saved.end}
+   :{mode:'always',start:'22:00',end:'06:00'};
+ }
+ return supervisionDrafts[channel];
+}
+async function loadSupervision(){
+ if(!connected)return;
+ try{supervisionData=await api('/api/motion/supervision');}catch{supervisionData=null;}
+ supervisionDrafts={};
+ renderSupervision();
+}
+function localInputValue(date){
+ const pad=n=>String(n).padStart(2,'0');
+ return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function absenceOf(){return motionData?.supervision?.absence||supervisionData?.absence||null;}
+function updateAbsenceStatus(){
+ const status=$('absence-status'),badge=$('absence-badge'),off=$('absence-off'),block=$('absence-block');
+ if(!status)return;
+ const absence=absenceOf();
+ const fmt=iso=>new Date(iso).toLocaleString(lang==='fr'?'fr-FR':'en-GB');
+ if(absence){
+  status.textContent=`${t(absence.active?'absenceActive':'absenceScheduled')} — ${t('absenceFromLabel')} ${fmt(absence.start)} ${t('absenceToLabel')} ${fmt(absence.end)}`;
+  badge.textContent=t('absenceBadge');badge.hidden=false;
+  block.classList.add('absence-on');
+  if(off)off.hidden=false;
+ }else{
+  status.textContent=t('absenceNone');
+  badge.hidden=true;
+  block.classList.remove('absence-on');
+  if(off)off.hidden=true;
+ }
+}
+function renderSupervision(){
+ const panel=$('supervision-panel');if(!panel||!cfg)return;
+ updateAbsenceStatus();
+ const startInput=$('absence-start'),endInput=$('absence-end');
+ if(startInput&&!startInput.value)startInput.value=localInputValue(new Date());
+ if(endInput&&!endInput.value)endInput.value=localInputValue(new Date(Date.now()+24*3600000));
+ const list=$('supervision-list');list.replaceChildren();
+ for(let channel=1;channel<=cfg.channels;channel++){
+  const draft=supervisionDraft(channel);
+  const row=document.createElement('div');row.className='supervision-row';
+  const name=document.createElement('span');name.className='supervision-name';
+  name.textContent=cameraName(channel);row.append(name);
+  for(const mode of ['always','range']){
+   const button=document.createElement('button');button.type='button';
+   button.className='supervision-mode'+(draft.mode===mode?' active':' secondary');
+   button.textContent=t(mode==='always'?'supervisionAlways':'supervisionRange');
+   button.setAttribute('aria-pressed',draft.mode===mode?'true':'false');
+   button.addEventListener('click',()=>{draft.mode=mode;renderSupervision();});
+   row.append(button);
+  }
+  if(draft.mode==='range'){
+   for(const key of ['start','end']){
+    const label=document.createElement('label');label.className='supervision-time';
+    label.textContent=t(key==='start'?'supervisionFrom':'supervisionUntil');
+    const input=document.createElement('input');input.type='time';input.value=draft[key];
+    input.setAttribute('aria-label',`${cameraName(channel)} ${label.textContent}`);
+    input.addEventListener('change',()=>{draft[key]=input.value;});
+    label.append(input);row.append(label);
+   }
+  }
+  const save=document.createElement('button');save.type='button';
+  save.textContent=t('supervisionSave');
+  save.addEventListener('click',async()=>{
+   const feedback=$('supervision-feedback');
+   const schedule=draft.mode==='range'?{mode:'range',start:draft.start,end:draft.end}:{mode:'always'};
+   try{
+    const result=await api('/api/motion/supervision',{channel,schedule});
+    supervisionData={persistent:result.persistent,schedules:result.schedules,absence:result.absence};
+    delete supervisionDrafts[channel];
+    feedback.textContent=`✓ ${cameraName(channel)} : ${t('supervisionSaved')}`;
+    feedback.className='motion-line';feedback.hidden=false;
+    renderSupervision();pollMotion();
+   }catch(error){
+    feedback.textContent=error.message;feedback.className='motion-line event-error';feedback.hidden=false;
+   }
+  });
+  row.append(save);list.append(row);
+ }
+ if(supervisionData&&supervisionData.persistent===false){
+  const p=document.createElement('p');p.className='motion-line event-error';
+  p.textContent=t('supervisionNotPersistent');list.append(p);
+ }
+}
+function initSupervision(){
+ const on=$('absence-on');if(!on||on.dataset.ready)return;
+ on.dataset.ready='1';
+ on.addEventListener('click',async()=>{
+  const feedback=$('absence-feedback');
+  const start=$('absence-start').value,end=$('absence-end').value;
+  try{
+   if(!start||!end)throw new Error(t('absenceFrom')+' / '+t('absenceUntil'));
+   const result=await api('/api/motion/supervision',
+    {absence:{start:new Date(start).toISOString(),end:new Date(end).toISOString()}});
+   supervisionData={persistent:result.persistent,schedules:result.schedules,absence:result.absence};
+   feedback.textContent=`✓ ${t('absenceSaved')}`;feedback.className='motion-line';feedback.hidden=false;
+   renderSupervision();pollMotion();
+  }catch(error){
+   feedback.textContent=error.message;feedback.className='motion-line event-error';feedback.hidden=false;
+  }
+ });
+ $('absence-off').addEventListener('click',async()=>{
+  const feedback=$('absence-feedback');
+  try{
+   const result=await api('/api/motion/supervision',{absence:null});
+   supervisionData={persistent:result.persistent,schedules:result.schedules,absence:result.absence};
+   if(motionData?.supervision)motionData.supervision.absence=null;
+   feedback.textContent=`✓ ${t('absenceCancelled')}`;feedback.className='motion-line';feedback.hidden=false;
+   renderSupervision();pollMotion();
+  }catch(error){
+   feedback.textContent=error.message;feedback.className='motion-line event-error';feedback.hidden=false;
+  }
+ });
+}
+function startMotionPolling(){initZonesEditor();initSupervision();loadSupervision();loadZones().then(()=>refreshZonesImage());if(motionTimer)return;pollMotion();motionTimer=setInterval(pollMotion,5000);}
 async function boot(){translate();try{cfg=await api('/api/config');$('host-label').textContent=cfg.host;$('date').min=cfg.dates.at(-1);$('date').max=cfg.dates[0];$('date').value=cfg.dates[0];try{names=JSON.parse(localStorage.getItem('noxis-names:'+cfg.host)||'{}');}catch{}createCameras();renderCameraFilters();translate();try{await api('/api/session');connected=true;await syncCameraNames();$('application').hidden=false;$('logout').hidden=cfg.configured;translate();restoreJobs();startMotionPolling();}catch{if(cfg.configured)await login();else $('login').hidden=false;}}catch(error){notice(error.message);if(cfg?.configured){const b=document.createElement('button');b.className='secondary';b.textContent=t('retry');b.addEventListener('click',()=>boot());$('notice').append(document.createTextNode(' '),b);}else $('login').hidden=false;}}
 window.addEventListener('pagehide',stopAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});boot();
 function updateSelection(){
