@@ -13,6 +13,8 @@ Object.assign(text.fr,{eventsTitle:'Événements récents',eventsHint:'Confirme 
 Object.assign(text.en,{eventsTitle:'Recent events',eventsHint:'Confirm who is in the picture to feed Snowdrop known entities. Nothing is enrolled without your confirmation.',eventsEmpty:'No recent event yet.',eventsSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): enrollment is unavailable, events are still shown.',eventsEntitiesError:'Snowdrop entities unreachable',eventKnown:'Recognized',eventUnknown:'Unknown person',eventObject:'Object',eventExisting:'Existing entity',eventNew:'New entity…',eventName:'Name',eventKind:'Kind',eventKindPerson:'person',eventKindVehicle:'vehicle',eventKindAnimal:'animal',eventKindOther:'other',eventEnroll:'Enroll this image',eventIgnore:'Ignore',eventCrop:'Red frame: area stored when enrolling',eventNoBox:'No detected area: not offered for enrollment',eventEnrolled:'Enrolled as',eventEnrolling:'Enrolling…',eventRefs:'reference(s)',motionFilterOn:'strict filter on (no alert without a wanted object)',motionFilterOff:'strict filter off (alert even without an object, but no enrollment without an area)',motionSnowdrop:'Snowdrop',motionSnowdropOff:'disabled',motionSnowdropOk:'last call OK',motionSnowdropError:'last call failed',motionSnowdropNever:'no call yet',motionSnowdropKnown:'recognized'});
 Object.assign(text.fr,{knownTitle:'Entités connues Snowdrop',knownHint:'Images de référence utilisées pour reconnaître chaque entité. Supprime celles de mauvaise qualité qui provoquent des confusions.',knownEmpty:'Aucune entité connue pour l’instant.',knownNoImages:'Aucune image de référence.',knownSnowdropOff:'Snowdrop n’est pas configurée (SNOWDROP_URL vide ou off) : les images de référence sont indisponibles.',knownImagesError:'Images de référence injoignables',knownDelete:'Supprimer',knownDeleting:'Suppression…',knownDeleted:'Image de référence supprimée',knownDeleteConfirm:'Supprimer définitivement cette image de référence ?',knownCropped:'recadrage',knownFull:'image entière — à ré-enrôler'});
 Object.assign(text.en,{knownTitle:'Snowdrop known entities',knownHint:'Reference images used to recognize each entity. Delete poor-quality ones that cause mix-ups.',knownEmpty:'No known entity yet.',knownNoImages:'No reference image.',knownSnowdropOff:'Snowdrop is not configured (SNOWDROP_URL empty or off): reference images are unavailable.',knownImagesError:'Reference images unreachable',knownDelete:'Delete',knownDeleting:'Deleting…',knownDeleted:'Reference image deleted',knownDeleteConfirm:'Permanently delete this reference image?',knownCropped:'crop',knownFull:'full image — re-enroll'});
+Object.assign(text.fr,{journalTitle:'Journal des détections par classe',journalHint:'Chaque épisode de mouvement analysé est compté ici, alerte envoyée ou filtrée, pour décider du filtrage sur des chiffres. Les alertes ne changent pas.',journalPeriod:'Période (jours)',journalEmpty:'Aucune détection journalisée sur la période.',journalNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, le journal sera perdu au redémarrage.',journalDay:'Jour',journalEntries:'Épisodes',journalTotal:'Total',journalAllCameras:'Toutes les caméras',journalNone:'aucun objet',journalSent:'alerte envoyée',journalFiltered:'alerte filtrée',journalFailed:'échec d’envoi',journalRecent:'Entrées récentes',journalRetention:'rétention',journalDaysUnit:'jours'});
+Object.assign(text.en,{journalTitle:'Detection journal by class',journalHint:'Every analysed motion episode is counted here, whether the alert was sent or filtered, so filtering can be decided from numbers. Alerts are unchanged.',journalPeriod:'Period (days)',journalEmpty:'No journalled detection in this period.',journalNotPersistent:'Warning: NOXIS_DATA_DIR is not configured, the journal will be lost on restart.',journalDay:'Day',journalEntries:'Episodes',journalTotal:'Total',journalAllCameras:'All cameras',journalNone:'no object',journalSent:'alert sent',journalFiltered:'alert filtered',journalFailed:'send failed',journalRecent:'Recent entries',journalRetention:'retention',journalDaysUnit:'days'});
 Object.assign(text.fr,{zonesTitle:'Zones de détection',zonesHint:'Dessine un ou plusieurs rectangles sur l’image de la caméra : seules les différences dans les zones actives déclenchent une alerte. Sans zone active, toute l’image est surveillée. Le pourcentage est calculé sur la surface des zones.',zonesRefresh:'Nouvelle image',zonesSave:'Enregistrer les zones',zonesSaved:'Zones enregistrées',zonesNone:'Aucune zone sur cette caméra : toute l’image est surveillée. Dessine un rectangle sur l’image pour en créer une.',zonesFullImage:'toute l’image',zonesActive:'zone(s) active(s)',zonesName:'Nom de la zone',zonesEnabled:'Active',zonesDelete:'Supprimer',zonesLoadingImage:'Chargement de l’image…',zonesImageError:'Image de la caméra indisponible.',zonesNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, les zones seront perdues au redémarrage.',zonesDrawHint:'Glisse sur l’image pour dessiner une zone.',eventZone:'Zone'});
 Object.assign(text.en,{zonesTitle:'Detection zones',zonesHint:'Draw one or more rectangles on the camera image: only differences inside active zones trigger an alert. With no active zone, the whole image is watched. The percentage is computed over the zone area.',zonesRefresh:'New image',zonesSave:'Save zones',zonesSaved:'Zones saved',zonesNone:'No zone on this camera: the whole image is watched. Draw a rectangle on the image to create one.',zonesFullImage:'whole image',zonesActive:'active zone(s)',zonesName:'Zone name',zonesEnabled:'Active',zonesDelete:'Delete',zonesLoadingImage:'Loading image…',zonesImageError:'Camera image unavailable.',zonesNotPersistent:'Warning: NOXIS_DATA_DIR is not configured, zones will be lost on restart.',zonesDrawHint:'Drag on the image to draw a zone.',eventZone:'Zone'});
 Object.assign(text.fr,{supervisionTitle:'Supervision : tranches horaires et absence',supervisionHint:'Par caméra : « Toujours » (défaut) ou une plage horaire de supervision, par exemple 22:00 → 06:00 pour la nuit. Hors plage, la caméra ne déclenche ni alerte ni événement. Les heures sont celles du serveur noxis (TZ).',supervisionAlways:'Toujours',supervisionRange:'Plage horaire',supervisionFrom:'De',supervisionUntil:'À',supervisionSave:'Enregistrer',supervisionSaved:'Supervision enregistrée',supervisionOffHours:'hors plage horaire',supervisionInRange:'dans la plage',supervisionNotPersistent:'Attention : NOXIS_DATA_DIR n’est pas configuré, les tranches horaires et l’absence seront perdues au redémarrage.',absenceOn:'🛡 Surveille tout (absence)',absenceOff:'Annuler l’absence',absenceFrom:'Absent du',absenceUntil:'au',absenceActive:'🛡 Mode absence ACTIF : toutes les caméras supervisent 24 h/24',absenceScheduled:'🛡 Mode absence programmé : toutes les caméras superviseront 24 h/24',absenceNone:'Mode absence inactif : chaque caméra suit sa tranche horaire.',absenceUntilLabel:'jusqu’au',absenceFromLabel:'du',absenceToLabel:'au',absenceSaved:'Mode absence enregistré',absenceCancelled:'Mode absence annulé',absenceBadge:'ABSENCE',motionOffHours:'Hors plage horaire'});
@@ -25,7 +27,7 @@ const liveStreams=new Map(),jobs=new Map(),selection=new Map();let names={};
 const errorKeys={LOGIN_REQUIRED:'sessionExpired',NVR_AUTH:'loginFailed',NVR_UNREACHABLE:'networkError',NVR_SEARCH:'infoFailed',DATE_RANGE:'outsideHistory',EXPORT_BUSY:'busy',LIVE_BUSY:'liveBusy',EXPORT_RANGE:'invalidRange'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').className=success?'success':'';$('notice').hidden=!message;}
 async function api(route,body){let response;try{response=await fetch(endpoint(route),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Noxis-Client':'1'},body:JSON.stringify(body)});}catch{throw Object.assign(new Error(t('networkError')),{code:'NETWORK'});}const value=await response.json();if(!response.ok)throw Object.assign(new Error(errorKeys[value.code]?t(errorKeys[value.code]):value.error||t('exportFailed')),{code:value.code,status:response.status});return value;}
-function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderKnown(true);renderZones();renderSupervision();if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
+function translate(){document.documentElement.lang=lang;$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('page-heading').textContent=t(view);$('connection').textContent=t(connected?'connected':'disconnected');$('connection').className='status'+(connected?' ok':'');if(cfg)$('history-description').textContent=`${cfg.archiveDays} ${t('history')}`;renderRecords();renderJobs();renderMotion();renderEvents(true);renderJournal(true);renderKnown(true);renderZones();renderSupervision();if(cfg){renderCameraFilters();document.querySelectorAll('.live-toggle').forEach(b=>b.textContent=t(liveStreams.has(Number(b.dataset.channel))?'stop':'show'));document.querySelectorAll('.camera-state').forEach(el=>{if(!liveStreams.has(Number(el.dataset.channel)))el.querySelector('span').textContent=t('idle');});}}
 $('language').addEventListener('change',()=>{lang=$('language').value;localStorage.setItem('noxis-language',lang);translate();});
 async function syncCameraNames(){const data=await api('/api/cameras');for(const camera of data.cameras){if(names[camera.channel]&&camera.name==='Camera '+camera.channel)await api('/api/cameras/'+camera.channel,{name:names[camera.channel]});else if(camera.name!=='Camera '+camera.channel)names[camera.channel]=camera.name;}document.querySelectorAll('.camera').forEach(card=>card.querySelector('input').value=cameraName(Number(card.dataset.channel)));renderCameraFilters();}
 function cameraName(channel){return names[channel]||`${t('camera')} ${channel}`;}
@@ -60,7 +62,7 @@ function setView(name){if(view==='live'&&name!=='live')stopAll();view=name;docum
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 async function login(body={}){const state=await api('/api/session',body);connected=true;await syncCameraNames();$('password').value='';$('login').hidden=true;$('application').hidden=false;$('logout').hidden=state.configured;translate();notice('');restoreJobs();startMotionPolling();}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();try{await login({username:$('username').value,password:$('password').value});}catch(error){notice(error.message);}});
-$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;zonesData=null;zonesDrafts={};supervisionData=null;supervisionDrafts={};eventsData=null;eventsSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
+$('logout').addEventListener('click',async()=>{stopAll();try{await api('/api/logout',{});}catch{}connected=false;motionData=null;zonesData=null;zonesDrafts={};supervisionData=null;supervisionDrafts={};eventsData=null;eventsSignature='';journalData=null;journalSignature='';knownData=null;knownSignature='';knownEntitiesSignature='';renderMotion();renderEvents(true);renderKnown(true);$('application').hidden=true;$('login').hidden=false;translate();});
 function timeValue(value){return value.length===5?value+':00':value;}
 function query(p=1){return {Channel:Array.from({length:cfg.channels},(_,i)=>selectedCameras.has(i+1)?'True':'False'),Type:[...document.querySelectorAll('[name=event]')].map(e=>e.checked?'True':'False'),Date:$('date').value,BeginTime:timeValue($('from').value),EndTime:timeValue($('until').value),PageSize:Number($('page-size').value),CurrentPage:p,Reload:'True'};}
 async function search(q=query()){if(querying)return;if(!q.Channel.includes('True')){notice(lang==='fr'?'Choisissez au moins une caméra.':'Choose at least one camera.');return;}querying=true;$('search-button').disabled=true;notice(t('searching'));try{const data=await api('/api/search',q);rows=data.rows;total=data.total;page=data.page;lastQuery=q;renderRecords();notice(`${total} ${t('found')}`,true);}catch(error){notice(error.message);}finally{querying=false;$('search-button').disabled=false;}}
@@ -115,14 +117,17 @@ function renderMotion(){
   const zonesSummary=activeZones.length?`${activeZones.length} ${t('zonesActive')}${activeZones.some(z=>z.name)?' ('+activeZones.map(z=>z.name).filter(Boolean).join(', ')+')':''}`:t('zonesFullImage');
   const sup=channelState.supervision;
   const supSummary=sup?.mode==='range'?` · ${sup.start} → ${sup.end} (${t(sup.supervised?'supervisionInRange':'supervisionOffHours')})`:'';
-  line(`${cameraName(channelState.channel)} — ${badge.label}${supSummary} · ${zonesSummary} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
+  const mx=channelState.mediamtx;
+  const mxSummary=mx?(mx.state==='ok'?` · ${mx.readerCount} ${t('mediamtxReaders')} · ${t(mx.recording?'mediamtxRecording':'mediamtxNotRecording')}`:` · ${t(mx.reason==='not_configured'?'mediamtxNotConfigured':'mediamtxUnknown')}`):'';
+  line(`${cameraName(channelState.channel)} — ${badge.label}${supSummary}${mxSummary} · ${zonesSummary} · ${t('motionLastFrame')} ${ago(channelState.lastFrameAt)} · ${motion} · ${report}${channelState.lastObject?.objects?.length?' · '+channelState.lastObject.objects.map(x=>x.label).join(', '):''}${channelState.lastError?' · '+channelState.lastError:''}`);
   const card=document.querySelector(`article[data-channel="${channelState.channel}"] .motion-badge`);
   if(card){card.textContent=badge.label;card.className=badge.className;card.hidden=false;}
  }
 }
 async function pollMotion(){if(!connected)return;try{motionData=await api('/api/motion');}catch{motionData=null;}renderMotion();pollEvents();}
-let eventsData=null,eventsSignature='';
-async function pollEvents(){if(!connected)return;try{eventsData=await api('/api/motion/events');}catch{eventsData=null;}renderEvents();syncKnown();}
+let eventsData=null,eventsSignature='';let journalData=null,journalSignature='';
+async function pollEvents(){if(!connected)return;try{eventsData=await api('/api/motion/events');}catch{eventsData=null;}renderEvents();syncKnown();pollJournal();}
+async function pollJournal(){if(!connected)return;const channel=$('journal-camera')?.value||'';const days=$('journal-days')?.value||'30';try{journalData=await api(`/api/motion/journal?days=${encodeURIComponent(days)}&limit=20${channel?`&channel=${encodeURIComponent(channel)}`:''}`);}catch{journalData=null;}renderJournal();}
 // Entités connues et leurs images de référence : section séparée des
 // événements récents, re-rendue indépendamment pour ne jamais écraser un
 // formulaire d'enrôlement en cours de saisie. Les listes d'images ne sont
@@ -216,6 +221,55 @@ function renderKnown(force=false){
   list.append(block);
  }
 }
+
+function journalClassLabel(cls){return cls==='none'?t('journalNone'):cls;}
+function renderJournal(force=false){
+ const list=$('journal-list');if(!list||!cfg)return;
+ const select=$('journal-camera');
+ if(select&&select.options.length!==cfg.channels+1){
+  const current=select.value;select.replaceChildren();
+  const all=document.createElement('option');all.value='';all.textContent=t('journalAllCameras');select.append(all);
+  for(let channel=1;channel<=cfg.channels;channel++){const option=document.createElement('option');option.value=String(channel);option.textContent=cameraName(channel);select.append(option);}
+  select.value=current;
+  if(!select.dataset.ready){select.dataset.ready='1';select.addEventListener('change',()=>{journalSignature='';pollJournal();});$('journal-days').addEventListener('change',()=>{journalSignature='';pollJournal();});}
+ }
+ const signature=JSON.stringify(journalData)+lang;
+ if(!force&&signature===journalSignature)return;
+ journalSignature=signature;
+ list.replaceChildren();
+ const line=(textContent,className)=>{const p=document.createElement('p');p.className=className||'motion-line';p.textContent=textContent;list.append(p);return p;};
+ if(!journalData){line('…');return;}
+ if(!journalData.persistent)line(t('journalNotPersistent'),'motion-line event-error');
+ line(`${t('journalRetention')} : ${journalData.retentionDays} ${t('journalDaysUnit')} · ${journalData.totalEntries} ${t('journalEntries').toLowerCase()} · ${t('journalSent')} ${journalData.alerts.sent} · ${t('journalFiltered')} ${journalData.alerts.filtered} · ${t('journalFailed')} ${journalData.alerts.failed}`);
+ if(!journalData.byDay.length){line(t('journalEmpty'));return;}
+ const classes=Object.entries(journalData.totals).sort((a,b)=>b[1]-a[1]).map(([cls])=>cls);
+ const wrap=document.createElement('div');wrap.className='table-wrap';
+ const table=document.createElement('table');table.className='journal-table';
+ const head=document.createElement('tr');
+ for(const label of [t('journalDay'),t('journalEntries'),...classes.map(journalClassLabel)]){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ table.append(head);
+ for(const bucket of journalData.byDay){
+  const row=document.createElement('tr');
+  for(const value of [bucket.day,bucket.entries,...classes.map(cls=>bucket.classes[cls]||0)]){const td=document.createElement('td');td.textContent=value;row.append(td);}
+  table.append(row);
+ }
+ const totalRow=document.createElement('tr');totalRow.className='journal-total';
+ for(const value of [t('journalTotal'),journalData.totalEntries,...classes.map(cls=>journalData.totals[cls]||0)]){const td=document.createElement('td');td.textContent=value;totalRow.append(td);}
+ table.append(totalRow);wrap.append(table);list.append(wrap);
+ const heading=document.createElement('h3');heading.className='journal-recent-title';heading.textContent=t('journalRecent');list.append(heading);
+ for(const entry of journalData.entries){
+  const card=document.createElement('article');card.className='event-card journal-card';
+  if(entry.hasImage){const thumb=document.createElement('div');thumb.className='event-thumb-wrap';const img=document.createElement('img');img.className='event-thumb';img.loading='lazy';img.src=endpoint(`/api/motion/journal/${entry.id}/image`);img.alt=entry.camera||'';thumb.append(img);card.append(thumb);}
+  const body=document.createElement('div');
+  const meta=document.createElement('p');meta.className='event-meta';
+  const when=new Date(entry.at).toLocaleString(lang==='fr'?'fr-FR':'en-GB');
+  const detections=entry.detections?.length?entry.detections.map(d=>`${d.label}${d.confidence!=null?' '+Math.round(d.confidence*100)+' %':''}${d.rejectedReason?' ('+d.rejectedReason+')':''}`).join(', '):t('journalNone');
+  const outcome=t(entry.alert==='filtered'?'journalFiltered':entry.alert==='failed'?'journalFailed':'journalSent');
+  meta.textContent=`${when} · ${entry.camera||cameraName(entry.channel)}${entry.zone?.name?' · '+t('eventZone')+' : '+entry.zone.name:''} · ${detections} · ${outcome}${entry.alertError?' ('+entry.alertError+')':''}`;
+  body.append(meta);card.append(body);list.append(card);
+ }
+}
+
 function renderEvents(force=false){
  const list=$('events-list');if(!list)return;
  // Ne pas re-rendre à chaque poll : le formulaire en cours de saisie

@@ -75,7 +75,7 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
    const client=apiToken?await clientProvider():session?.client;if(!client)throw failure('Connect to the NVR.',401,'LOGIN_REQUIRED');
    if(req.method==='GET'&&url.pathname==='/api/session')return json(200,{ok:true,configured:configured(),channels:config.channels});
    if(req.method==='GET'&&url.pathname==='/api/cameras')return json(200,{cameras:await cameras()});
-   if(req.method==='GET'&&url.pathname==='/api/motion')return json(200,{...motion.status(),configured:configured()});
+   if(req.method==='GET'&&url.pathname==='/api/motion')return json(200,{...await motion.statusAsync(),configured:configured()});
    // Zones de détection par caméra : lecture et remplacement complet des
    // zones d'une caméra. Même accès que l'interface (session ou jeton API),
    // POST comme le reste (origine + en-tête client vérifiés plus haut).
@@ -114,6 +114,24 @@ export function createApp({basePath=config.basePath,publicUrl=config.publicUrl,m
      if(error.status)throw error;
      throw failure(String(error.message||error).slice(0,300));
     }
+   }
+   // Journal local des détections par classe : résumé par jour et par
+   // classe + entrées récentes, images authentifiées comme les événements.
+   // Lecture seule, aucun accès public nouveau.
+   if(req.method==='GET'&&url.pathname==='/api/motion/journal'){
+    const days=Number(url.searchParams.get('days')||0)||undefined;
+    const channelParam=url.searchParams.get('channel');
+    const channel=channelParam===null||channelParam==='' ? null : Number(channelParam);
+    if(channel!==null&&(!Number.isInteger(channel)||channel<1||channel>config.channels))throw failure('Caméra invalide.');
+    const limit=Number(url.searchParams.get('limit')||0)||undefined;
+    return json(200,await motion.journal.summary({days,channel,limit}));
+   }
+   const journalMatch=url.pathname.match(/^\/api\/motion\/journal\/([a-f0-9]{16})\/image$/);
+   if(journalMatch&&req.method==='GET'){
+    const image=await motion.journal.image(journalMatch[1]);
+    if(!image)throw failure('Image introuvable.',404,'NOT_FOUND');
+    res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':image.length});
+    return res.end(image);
    }
    // Événements récents + enrôlement assisté des entités connues de
    // Snowdrop, après confirmation humaine dans la page. Même accès que le

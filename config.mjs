@@ -58,6 +58,15 @@ export const config={
  motionPersonMinWidth:Math.max(1,Number(process.env.MOTION_PERSON_MIN_WIDTH)||20),
  motionPersonMinHeight:Math.max(1,Number(process.env.MOTION_PERSON_MIN_HEIGHT)||28),
  motionObjectModel:process.env.MOTION_OBJECT_MODEL||'/app/models/yolox_tiny.onnx',
+ // Journal local des détections par classe : rétention bornée en jours et
+ // en nombre d'entrées, images supprimées avec les entrées expirées.
+ motionJournalRetentionDays:Math.min(365,Math.max(1,Math.trunc(Number(process.env.MOTION_JOURNAL_RETENTION_DAYS))||30)),
+ motionJournalMaxEntries:Math.min(10000,Math.max(10,Math.trunc(Number(process.env.MOTION_JOURNAL_MAX_ENTRIES))||1000)),
+ // MediaMTX externe (image épinglée bluenviron/mediamtx:1.22.1) : URL de
+ // son API de contrôle pour les statuts de chemin, vide = non configuré.
+ mediamtxApiUrl:(process.env.MEDIAMTX_API_URL||'').trim().replace(/\/+$/,''),
+ mediamtxPathTemplate:process.env.MEDIAMTX_PATH_TEMPLATE||'camera-{channel}',
+ mediamtxTimeoutS:Math.min(30,Math.max(1,Number(process.env.MEDIAMTX_TIMEOUT_S)||3)),
  snowdropUrl:snowdropUrl(process.env.SNOWDROP_URL),
  snowdropTimeoutS:Math.min(60,Math.max(1,Number(process.env.SNOWDROP_TIMEOUT_S)||10)),...uri
 };

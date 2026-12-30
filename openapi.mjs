@@ -11,6 +11,8 @@ export function openapi(basePath=''){
   '/api/cameras':{get:op('Camera identities, names and capabilities')},
   '/api/cameras/{channel}':{post:op('Set a shared camera name',{params:[channel],body:{type:'object',required:['name'],properties:{name:{type:'string',minLength:1,maxLength:60}}}})},
   '/api/cameras/{channel}/snapshot':{post:op('Capture one complete JPEG and close the source',{params:[channel],body:object,binary:true})},
+  '/api/motion/journal':{get:op('Detection journal summary per day and per class, with recent entries',{params:[{name:'days',in:'query',schema:integer},{name:'channel',in:'query',schema:integer},{name:'limit',in:'query',schema:integer}]})},
+  '/api/motion/journal/{id}/image':{get:op('Journal entry event image',{params:[id],binary:true})},
   '/api/days':{get:op('Configured virtual dates; not proof of recordings')},
   '/api/info':{get:op('Read-only NVR device information')},
   '/api/recordings':{get:op('All camera records for a date',{params:[{name:'date',in:'query',required:true,schema:{type:'string',format:'date'}}]})},

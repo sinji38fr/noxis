@@ -48,6 +48,13 @@ services:
       MOTION_PERSON_MAX_AREA: ${MOTION_PERSON_MAX_AREA:-0.70}
       MOTION_PERSON_MIN_WIDTH: ${MOTION_PERSON_MIN_WIDTH:-20}
       MOTION_PERSON_MIN_HEIGHT: ${MOTION_PERSON_MIN_HEIGHT:-28}
+      # Journal local des détections par classe : rétention bornée
+      MOTION_JOURNAL_RETENTION_DAYS: ${MOTION_JOURNAL_RETENTION_DAYS:-30}
+      MOTION_JOURNAL_MAX_ENTRIES: ${MOTION_JOURNAL_MAX_ENTRIES:-1000}
+      # MediaMTX externe, image épinglée bluenviron/mediamtx:1.22.1 :
+      # URL de son API de contrôle (ex. http://mediamtx:9997), vide = off.
+      MEDIAMTX_API_URL: ${MEDIAMTX_API_URL:-}
+      MEDIAMTX_PATH_TEMPLATE: ${MEDIAMTX_PATH_TEMPLATE:-camera-{channel}}
       # Snowdrop (description + entités connues), vide ou off pour désactiver.
       # Défaut = même réseau Docker ; Snowdrop sur un autre serveur (GPU) :
       # régler SNOWDROP_URL sur son adresse LAN + préfixe, ex. http://192.168.1.50:8790/snowdrop

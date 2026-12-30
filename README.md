@@ -171,6 +171,8 @@ environment:
   MOTION_PERSON_MAX_AREA: "0.70"  # boîte personne : surface relative maximale
   MOTION_PERSON_MIN_WIDTH: "20"   # boîte personne : largeur minimale, en pixels
   MOTION_PERSON_MIN_HEIGHT: "28"  # boîte personne : hauteur minimale, en pixels
+  MOTION_JOURNAL_RETENTION_DAYS: "30"  # journal des détections : rétention en jours
+  MOTION_JOURNAL_MAX_ENTRIES: "1000"   # journal : nombre maximal d'entrées
   SNOWDROP_URL: http://snowdrop:8790/snowdrop  # vide ou "off" = désactivé
   SNOWDROP_TIMEOUT_S: "10"        # attente max avant alerte sans enrichissement
 ```
@@ -308,6 +310,43 @@ nouveau jeton. API correspondante : `GET /api/motion/events`,
 `GET /api/motion/events/<id>/image`,
 `POST /api/motion/events/<id>/enroll` (`{slug}` ou `{name, kind}`),
 `POST /api/motion/events/<id>/ignore`.
+
+### Statuts MediaMTX (optionnel)
+
+Si un MediaMTX externe sert les flux, épinglez son image à
+`bluenviron/mediamtx:1.22.1` et renseignez `MEDIAMTX_API_URL` (API de
+contrôle, ex. `http://mediamtx:9997`) et `MEDIAMTX_PATH_TEMPLATE`
+(défaut `camera-{channel}`). La vue santé affiche alors, par caméra, le
+nombre de lecteurs du chemin et l'état d'enregistrement renvoyés par
+MediaMTX (`GET /v3/paths/list`, champs `readerCount` et `recording`
+depuis la 1.22 ; la 1.22.1 corrige un crash WebRTC audio). MediaMTX
+injoignable, chemin absent ou non configuré : état inconnu explicite,
+jamais de valeur devinée. Aucun réglage de flux ni de détection n'est
+modifié ; lecture seule, réseau local uniquement.
+
+## Journal des détections par classe
+
+Chaque épisode de mouvement confirmé et analysé est aussi inscrit dans la
+section « Journal des détections par classe » de la page Direct : heure,
+caméra, zone éventuelle, classes détectées avec confiance, image de
+l'événement et résultat de l'alerte — envoyée, filtrée par le filtrage
+strict, ou échec d'envoi avec sa raison quand elle est connue. Un mouvement
+sans objet détecté y figure honnêtement en « aucun objet », y compris
+quand le filtrage strict a empêché l'alerte : c'est ce qui permet de
+décider du filtrage sur des chiffres. Le résumé compte les détections
+**par jour et par classe**, avec totaux et filtre par caméra ; les entrées
+récentes montrent l'image. Le journal observe seulement : **les alertes et
+le filtrage strict (activé par défaut) sont inchangés**, et hors plage de
+supervision aucun épisode n'est journalisé, comme avant. Rétention bornée :
+`MOTION_JOURNAL_RETENTION_DAYS` jours (défaut 30) et
+`MOTION_JOURNAL_MAX_ENTRIES` entrées (défaut 1000), images des entrées
+expirées supprimées. Index et images vivent dans
+`<NOXIS_DATA_DIR>/motion-journal/` si `NOXIS_DATA_DIR` est configuré, sinon
+en mémoire seulement (l'interface le signale) ; rien ne sort du réseau
+local. API, même accès authentifié que l'interface :
+`GET /api/motion/journal?days=30&channel=2&limit=50` (résumé `byDay`,
+`totals`, `alerts`, entrées récentes) et
+`GET /api/motion/journal/<id>/image`.
 
 La section « Entités connues Snowdrop » de la même page liste chaque
 entité avec les vignettes de ses images de référence

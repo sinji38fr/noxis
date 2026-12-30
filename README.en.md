@@ -92,3 +92,35 @@ ARCADIA enforces per-user, per-camera permissions and keeps the Noxis token serv
 `ALLOWED_HOSTS` supports exact hosts, IPv4 prefixes such as `192.168.*` or `192.168.1.*`, and an explicit `*` to accept any valid host. This matches the HTTP Host header, not the client’s IP address, and does not replace authentication.
 
 `FTP_PASV_ADDRESS` is the address advertised to FTP clients for data connections. Use the server LAN address for clients on another machine and expose the FTP ports on a reachable interface; Compose defaults to loopback-only bindings.
+
+## MediaMTX statuses (optional)
+
+If an external MediaMTX serves the streams, pin its image to
+`bluenviron/mediamtx:1.22.1` and set `MEDIAMTX_API_URL` (control API,
+e.g. `http://mediamtx:9997`) and `MEDIAMTX_PATH_TEMPLATE` (default
+`camera-{channel}`). The health view then shows, per camera, the path
+reader count and recording state reported by MediaMTX
+(`GET /v3/paths/list`, `readerCount` and `recording` fields since 1.22;
+1.22.1 fixes a WebRTC audio crash). Unreachable MediaMTX, missing path
+or not configured: explicit unknown state, never a guessed value. No
+stream or detection setting is changed; read-only, local network only.
+
+## Detection journal by class
+
+Every confirmed, analysed motion episode is recorded in the local
+detection journal (Live page): time, camera, optional zone, detected
+classes with confidence, event image, and alert outcome — sent, filtered
+by the strict filter, or send failure with its reason when known. Motion
+with no detected object is honestly counted as “no object”, including
+episodes the strict filter kept from alerting, so filtering can be decided
+from numbers. The summary counts detections **per day and per class**, with
+totals and a camera filter; recent entries show the image. The journal
+only observes: alerts and the strict filter (on by default) are unchanged,
+and nothing is journalled outside a camera's supervision range. Retention
+is bounded by `MOTION_JOURNAL_RETENTION_DAYS` (default 30) and
+`MOTION_JOURNAL_MAX_ENTRIES` (default 1000); expired images are deleted.
+Index and images live in `<NOXIS_DATA_DIR>/motion-journal/` when
+`NOXIS_DATA_DIR` is set, otherwise in memory only (the UI says so); nothing
+leaves the local network. API, same authenticated access as the UI:
+`GET /api/motion/journal?days=30&channel=2&limit=50` and
+`GET /api/motion/journal/<id>/image`.

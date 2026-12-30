@@ -6,6 +6,8 @@ import {takeSnapshot} from './snapshot.mjs';
 import {ObjectDetector, parseObjectClasses} from './objects.mjs';
 import {SnowdropClient} from './snowdrop.mjs';
 import {EventStore} from './events.mjs';
+import {JournalStore} from './journal.mjs';
+import {MediaMtxClient} from './mediamtx.mjs';
 import {ZoneStore} from './zones.mjs';
 import {SupervisionStore} from './supervision.mjs';
 
@@ -274,6 +276,8 @@ export class MotionDetector {
     objectDetector,
     snowdrop,
     eventStore,
+    journalStore,
+    mediamtxClient,
     zoneStore,
     supervisionStore,
     snowdropUrl = config.snowdropUrl,
@@ -303,6 +307,13 @@ export class MotionDetector {
     this.snowdrop = snowdrop || new SnowdropClient({url: snowdropUrl, timeoutMs: snowdropTimeoutMs, fetchImpl, logger});
     // Derniers événements pour l'enrôlement assisté depuis la page web.
     this.events = eventStore || new EventStore({logger, now});
+    // Journal local des détections par classe (observation seulement,
+    // aucun effet sur les alertes ni sur le filtrage).
+    this.journal = journalStore || new JournalStore({logger, now});
+    this.journal.load().catch(() => {});
+    // Statuts de chemin MediaMTX pour la vue santé (lecture seule,
+    // inconnu explicite si MediaMTX ne répond pas).
+    this.mediamtx = mediamtxClient || new MediaMtxClient({fetchImpl, now});
     // Zones de détection par caméra (rectangles définis dans l'interface).
     this.zones = zoneStore || new ZoneStore({logger});
     this.zones.load().catch(() => {});
@@ -473,6 +484,9 @@ export class MotionDetector {
       snowdrop: this.snowdrop.status(),
       cooldownS: Math.round(this.cooldownMs / 1000),
       zonesPersistent: this.zones.persistent,
+      journal: {persistent: this.journal.persistent,
+        retentionDays: this.journal.retentionDays,
+        maxEntries: this.journal.maxEntries},
       supervision: this.supervision.state(new Date(now)),
       channels: this.channels.map(channel => {
         const state = this.state(channel);
@@ -505,6 +519,23 @@ export class MotionDetector {
         };
       })
     };
+  }
+
+  // État complet avec les statuts MediaMTX par caméra (lecteurs et
+  // enregistrement du chemin, ou inconnu explicite).
+  async statusAsync() {
+    const base = this.status();
+    const mediamtx = await this.mediamtx.status(this.channels)
+      .catch(() => ({configured: this.mediamtx.configured,
+        version: '1.22.1',
+        channels: this.channels.map(channel => ({
+          channel, path: this.mediamtx.pathFor(channel), state: 'unknown',
+          readerCount: null, recording: null, reason: 'unreachable'}))}));
+    const byChannel = new Map(mediamtx.channels.map(c => [c.channel, c]));
+    return {...base,
+      mediamtx: {configured: mediamtx.configured, version: mediamtx.version},
+      channels: base.channels.map(channel => ({
+        ...channel, mediamtx: byChannel.get(channel.channel) || null}))};
   }
 
   async cameraName(channel) {
@@ -542,6 +573,21 @@ export class MotionDetector {
     // Échec du modèle = repli V1, l'alerte part quand même.
     let objectBox = null;
     let mainObject = null;
+    // Journal des détections : collecte en parallèle, sans changer ni
+    // l'alerte ni le filtrage. Image d'origine conservée pour le journal.
+    const journalJpeg = jpeg;
+    let journalDetections = [];
+    let journalReason = !jpeg ? 'no_image'
+      : !this.objectDetector.enabled ? 'objects_disabled'
+      : 'object_analysis_unavailable';
+    const recordJournal = (alert, alertError = null) => this.journal.add({
+      channel, camera: name,
+      changedPct: Math.round(pct * 10) / 10,
+      zone: zone ? {id: zone.id, name: zone.name || ''} : null,
+      detections: journalDetections,
+      alert, alertReason: journalReason, alertError,
+      jpeg: journalJpeg
+    }).catch(() => null);
     if (jpeg && this.objectDetector.enabled) {
       const analysis = await this.objectDetector.detect(jpeg);
       if (analysis) {
@@ -561,6 +607,16 @@ export class MotionDetector {
           class: d.class, label: d.label, confidence: d.confidence, box: d.box
         }));
         metadata.data.inference_ms = inferenceMs;
+        journalDetections = detections.map(d => {
+          const rejectedOne = rejected.find(r => r.class === d.class
+            && r.confidence === d.confidence
+            && JSON.stringify(r.box) === JSON.stringify(d.box));
+          return {...d,
+            wanted: wanted.some(w => w.class === d.class
+              && w.confidence === d.confidence
+              && JSON.stringify(w.box) === JSON.stringify(d.box)),
+            ...(rejectedOne ? {rejectedReason: rejectedOne.reason} : {})};
+        });
         if (wanted.length) {
           const main = wanted[0];
           mainObject = {class: main.class, label: main.label, confidence: main.confidence, box: main.box};
@@ -571,10 +627,14 @@ export class MotionDetector {
             (others.length ? `, aussi : ${[...new Set(others)].join(', ')}` : '') +
             ` · ${pct.toFixed(1)} % ${zone ? 'de la zone' + (zone.name ? ` « ${zone.name} »` : '') : "de l'image"} a changé`;
           objectBox = main.box;
+          journalReason = 'wanted_object';
         } else if (this.objectDetector.filter) {
+          journalReason = 'no_wanted_object_strict_filter';
+          await recordJournal('filtered');
           this.logger.log?.(`Mouvement caméra ${channel} : aucun objet voulu détecté, alerte filtrée`);
           return false;
         } else {
+          journalReason = 'no_wanted_object_filter_off';
           metadata.message = `Objet non identifié · ${pct.toFixed(1)} % ${zone ? 'de la zone' + (zone.name ? ` « ${zone.name} »` : '') : "de l'image"} a changé`;
         }
       }
@@ -651,6 +711,8 @@ export class MotionDetector {
           : box ? await this.annotateFn(jpeg, box) : jpeg;
       } catch { /* image d'origine conservée */ }
     }
+    let alertOutcome = 'sent';
+    let alertError = null;
     try {
       let response;
       if (jpeg) {
@@ -665,11 +727,18 @@ export class MotionDetector {
         });
       }
       this.recordReport(channel, 'warn', response.ok, response.ok ? null : `HTTP ${response.status}`, !!jpeg);
-      if (!response.ok) this.logger.warn?.(`Mouvement caméra ${channel} : rapport refusé (HTTP ${response.status})`);
+      if (!response.ok) {
+        alertOutcome = 'failed';
+        alertError = `HTTP ${response.status}`;
+        this.logger.warn?.(`Mouvement caméra ${channel} : rapport refusé (HTTP ${response.status})`);
+      }
     } catch (error) {
-      this.recordReport(channel, 'warn', false, String(error.message || error).slice(0, 120), !!jpeg);
+      alertOutcome = 'failed';
+      alertError = String(error.message || error).slice(0, 120);
+      this.recordReport(channel, 'warn', false, alertError, !!jpeg);
       this.logger.warn?.(`Mouvement caméra ${channel} : envoi du rapport impossible (${error.message})`);
     }
+    await recordJournal(alertOutcome, alertError);
     return true;
   }
 
